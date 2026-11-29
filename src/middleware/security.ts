@@ -61,14 +61,22 @@ export const getCorsOptions = (): CorsOptions => {
 };
 
 /**
+ * 画面の通常操作で共有する回数の上限（15分あたり）。
+ * 1回の画面操作で裏側を何回も呼ぶ。本番の画面は1つの出口から中継するので、
+ * 事務所の人数が同じ枠を分け合う。100回では、探して開くだけで止まる。
+ * 3000回なら、数人で普通に使っても止まらない。ログインの試行は別の、もっと厳しい上限のまま。
+ */
+export const OFFICE_API_RATE_LIMIT_MAX = 3000;
+
+/**
  * Rate Limiting設定
- * DDoS攻撃対策として、IPアドレスごとのリクエスト数を制限
+ * 短時間に呼びすぎたとき、全体を守るための上限
  */
 export const createRateLimiter = () => {
   const isTest = process.env['NODE_ENV'] === 'test' || process.env['E2E_TEST'] === 'true';
   return rateLimit({
     windowMs: 15 * 60 * 1000, // 15分
-    max: isTest ? 10000 : 100, // テスト環境では実質無制限
+    max: isTest ? 10000 : OFFICE_API_RATE_LIMIT_MAX,
     message: {
       success: false,
       error: {

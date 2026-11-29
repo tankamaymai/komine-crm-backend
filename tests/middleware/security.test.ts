@@ -6,6 +6,7 @@ import {
   createRateLimiter,
   createAuthRateLimiter,
   getHelmetOptions,
+  OFFICE_API_RATE_LIMIT_MAX,
 } from '../../src/middleware/security';
 
 // Express.Request型を拡張
@@ -273,6 +274,10 @@ describe('Security Middleware', () => {
       // Rate Limiterの内部設定を確認
       // express-rate-limitはミドルウェア関数を返すため、関数として存在することを確認
       expect(rateLimiter).toBeInstanceOf(Function);
+    });
+
+    it('事務所の通常操作では止まらない回数である', () => {
+      expect(OFFICE_API_RATE_LIMIT_MAX).toBe(3000);
     });
   });
 
