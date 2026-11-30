@@ -460,7 +460,7 @@ describe('yuchoController', () => {
       const decoded = iconv.decode(sent, 'Shift_JIS');
       const lines = decoded.split('\r\n').filter((l) => l.length > 0);
       expect(lines.length).toBe(1);
-      expect(lines[0]!.split(',')).toHaveLength(4);
+      expect(lines[0]).toBe(',,ﾔﾏﾀﾞﾀﾛｳ,12000');
       expect(decoded.includes('cp-1')).toBe(false);
     });
 
