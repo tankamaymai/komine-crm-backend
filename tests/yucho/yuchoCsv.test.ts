@@ -140,11 +140,11 @@ describe('buildPayerMasterRow（公式名簿CSV）', () => {
 });
 
 describe('buildDebitRow（公式決済CSV）', () => {
-  it('produces 4 columns: code1, code2, kana, amount', () => {
+  it('金額は4列目。お客番号は空にして、登録済みのカナで金額が付くようにする', () => {
     const cells = buildDebitRow(baseItem()).split(',');
     expect(cells).toHaveLength(4);
-    expect(cells[0]).toMatch(/^\d{10}$/);
-    expect(cells[1]).toMatch(/^\d{10}$/);
+    expect(cells[0]).toBe('');
+    expect(cells[1]).toBe('');
     expect(cells[2]).toBe('ﾔﾏﾀﾞﾀﾛｳ');
     expect(cells[3]).toBe('12000');
   });

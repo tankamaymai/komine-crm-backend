@@ -6,7 +6,7 @@
 
 import type { YuchoBillingItem } from '../validations/yuchoValidation';
 import { branchCodeFromSymbol, accountNumberFromYuchoNumber } from './yuchoAccount';
-import { derivePayerCode, splitPayerCode } from './yuchoPayerCode';
+import { derivePayerCode } from './yuchoPayerCode';
 
 const LINE_SEP = '\r\n';
 const BANK_CODE = '9900';
@@ -265,16 +265,16 @@ export const buildPayerMasterRow = (item: YuchoBillingItem): string => {
   return cells.map(csvCell).join(',');
 };
 
-/** 決済用（支払人情報追加CSV）1行。 */
+/**
+ * 決済用（支払人情報追加CSV）1行。4列目が払込金額。ゆうちょはこの列だけを金額として読む。
+ *
+ * 1列目と2列目（支払人コード）は空にする。
+ * ゆうちょに登録済みの名簿には、お客番号が入っていない。
+ * ここにこちらの番号を書くと、ゆうちょはその番号で人を探し、見つからないので金額が空のままになる。
+ * 番号を空にしてカナだけにすると、登録済みのカナで人を探して金額を入れる（公式の支払人情報追加CSV）。
+ */
 export const buildDebitRow = (item: YuchoBillingItem): string => {
-  const code = derivePayerCode(item.customerId, item.contractPlotId);
-  const split = splitPayerCode(code);
-  const cells = [
-    split?.payerCode1 ?? '',
-    split?.payerCode2 ?? '',
-    getAccountKana(item),
-    String(item.billingAmount),
-  ];
+  const cells = ['', '', getAccountKana(item).trim(), String(item.billingAmount)];
   return cells.map(csvCell).join(',');
 };
 
