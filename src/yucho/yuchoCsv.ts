@@ -251,9 +251,8 @@ export const buildPayerMasterRow = (item: YuchoBillingItem): string => {
   const branchCell = branchDigits && Number(branchDigits) > 0 ? padLeftZero(branchDigits, 3) : '';
   const accountCell =
     accountDigits && Number(accountDigits) > 0 ? padLeftZero(accountDigits, 7) : '';
-  const payerCode = derivePayerCode(item.customerId, item.contractPlotId) ?? '';
   // 見本の自動払込み名簿と同じ。C列は半角カナ15文字、D列は「ゆうちょ銀行」。
-  // K列（支払人漢字名）は空。枠を消すと、うしろの番号がずれて読まれる。
+  // K列（支払人漢字名）と一番右の支払人コードは空。枠を消すと、列がずれて読まれる。
   const payerKana = padRight(getAccountKana(item), 30);
   const cells = [
     '',
@@ -267,7 +266,7 @@ export const buildPayerMasterRow = (item: YuchoBillingItem): string => {
     accountCell,
     payerKana,
     '',
-    payerCode,
+    '',
   ];
   return cells
     .map((cell, index) => (index === 9 ? `"${cell.replace(/"/g, '""')}"` : csvCell(cell)))
