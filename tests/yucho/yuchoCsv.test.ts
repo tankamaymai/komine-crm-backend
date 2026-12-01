@@ -116,10 +116,10 @@ describe('buildPayerMasterRow（公式名簿CSV）', () => {
     expect(cells[10]).not.toBe('12000');
   });
 
-  it('puts 20-digit payer code in column 12, not flag 1', () => {
+  it('leaves the rightmost payer code column empty', () => {
     const cells = buildPayerMasterRow(baseItem()).split(',');
-    expect(cells[11]).toMatch(/^\d{20}$/);
-    expect(cells[11]).not.toBe('1');
+    expect(cells).toHaveLength(12);
+    expect(cells[11]).toBe('');
   });
 
   it('ゆうちょ記号があれば店番は記号の中央3桁を優先する', () => {
