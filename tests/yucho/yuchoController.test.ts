@@ -179,6 +179,46 @@ describe('yuchoController', () => {
       expect(payload.data.summary.excludedNoAccountCount).toBe(1);
     });
 
+    it('ゆうちょ銀行でカナだけある人は金額入りの件数に入り、口座番号が必要な件数には入らない', async () => {
+      mockPrisma.managementFee.findMany.mockResolvedValue([
+        {
+          id: 'fee-no-account',
+          contract_plot_id: 'cp-9',
+          billing_month: '4',
+          management_fee: '10000',
+          contractPlot: buildContractPlot({
+            id: 'cp-9',
+            physicalPlot: { id: 'pp-9', plot_number: 'Z-9', area_name: '第1期' },
+            saleContractRoles: [
+              {
+                role: 'contractor',
+                customer: {
+                  id: 'cust-9',
+                  name: '木田清美',
+                  name_kana: 'キダキヨミ',
+                  bank_name: 'ゆうちょ銀行',
+                  branch_name: null,
+                  account_type: null,
+                  account_number: null,
+                  account_holder: 'キダキヨミ',
+                  yucho_symbol: null,
+                  yucho_number: null,
+                },
+              },
+            ],
+          }),
+        },
+      ]);
+
+      const req = buildRequest({ year: '2026', month: '4', category: 'management' });
+      await getYuchoBilling(req as Request, res as Response, next);
+
+      const summary = (res.json as jest.Mock).mock.calls[0][0].data.summary;
+      expect(summary.exportableCount).toBe(0);
+      expect(summary.amountExportableCount).toBe(1);
+      expect(summary.amountExportableAmount).toBe(10000);
+    });
+
     it('filters out management fees whose billing_month does not match', async () => {
       mockPrisma.managementFee.findMany.mockResolvedValue([
         {

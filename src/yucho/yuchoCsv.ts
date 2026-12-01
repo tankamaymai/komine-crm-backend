@@ -322,8 +322,21 @@ export const isExportableBillingItem = (item: YuchoBillingItem): boolean =>
 
 export const isCsvExportableItem = (item: YuchoBillingItem): boolean =>
   isExportableBillingItem(item) &&
-  Boolean(getAccountKana(item)) &&
+  Boolean(getAccountKana(item).trim()) &&
   Boolean(derivePayerCode(item.customerId, item.contractPlotId));
+
+/**
+ * 金額入りCSVの対象。
+ * このファイルは口座番号を書かず、カナと金額だけを出す。
+ * 台帳に記号・番号が無くても、銀行名がゆうちょでカナがある人は出す。
+ * 名簿CSVと120文字ファイルは、これまで通り口座番号が必要。
+ */
+export const isAmountCsvExportableItem = (item: YuchoBillingItem): boolean => {
+  if (item.billingAmount <= 0) return false;
+  if (!getAccountKana(item).trim()) return false;
+  if (isExportableBillingItem(item)) return true;
+  return (item.billingInfo?.bankName ?? '').includes('ゆうちょ');
+};
 
 export const isZenginExportableItem = (item: YuchoBillingItem): boolean =>
   isExportableBillingItem(item) && Boolean(getAccountKana(item));
@@ -335,7 +348,7 @@ export const buildPayerMasterCsv = ({ items }: BuildCsvParams): string => {
 };
 
 export const buildDebitCsv = ({ items }: BuildCsvParams): string => {
-  const billable = items.filter(isCsvExportableItem);
+  const billable = items.filter(isAmountCsvExportableItem);
   if (billable.length === 0) return '';
   return billable.map(buildDebitRow).join(LINE_SEP) + LINE_SEP;
 };
