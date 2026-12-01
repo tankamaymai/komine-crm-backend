@@ -188,6 +188,26 @@ describe('buildDebitCsv / buildPayerMasterCsv', () => {
     expect(buildYuchoCsv({ items: [] })).toBe('');
     expect(buildPayerMasterCsv({ items: [baseItem({ billingInfo: null })] })).toBe('');
   });
+
+  it('ゆうちょ銀行で口座番号が無くても、カナと金額があれば金額入りCSVに出す', () => {
+    const item = baseItem({
+      billingInfo: {
+        bankName: 'ゆうちょ銀行',
+        branchName: null,
+        accountType: null,
+        accountNumber: null,
+        accountHolder: 'キダキヨミ',
+        yuchoSymbol: null,
+        yuchoNumber: null,
+      },
+    });
+    const lines = buildDebitCsv({ items: [item] })
+      .split('\r\n')
+      .filter((l) => l.length > 0);
+    expect(lines).toEqual([',,ｷﾀﾞｷﾖﾐ,12000']);
+    expect(buildPayerMasterCsv({ items: [item] })).toBe('');
+    expect(isExportableBillingItem(item)).toBe(false);
+  });
 });
 
 describe('isExportableBillingItem', () => {

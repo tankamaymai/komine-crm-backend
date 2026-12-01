@@ -9,7 +9,12 @@ import { BillingCategory } from '@prisma/client';
 import prisma from '../db/prisma';
 import { getRequestLogger } from '../utils/logger';
 import type { YuchoBillingItem, YuchoBillingResponse } from '../validations/yuchoValidation';
-import { getAccountKana, getExcludeReason, isExportableBillingItem } from './yuchoCsv';
+import {
+  getAccountKana,
+  getExcludeReason,
+  isAmountCsvExportableItem,
+  isExportableBillingItem,
+} from './yuchoCsv';
 import { derivePayerCode, splitPayerCode } from './yuchoPayerCode';
 import { getYuchoExportSettings } from './yuchoSettings';
 
@@ -305,6 +310,7 @@ export const fetchYuchoBillingData = async (params: FetchParams): Promise<YuchoB
   // CSV（振替ファイル）へ実際に出力される項目と、口座未登録で除外される項目を分離。
   // exportableCount は buildZenginCsv のデータ行数と一致する（同一 predicate を共用）。
   const exportableItems = items.filter(isExportableBillingItem);
+  const amountItems = items.filter(isAmountCsvExportableItem);
   const excludedNoAccountCount = items.filter(
     (i) => i.billingAmount > 0 && !isExportableBillingItem(i)
   ).length;
@@ -314,6 +320,8 @@ export const fetchYuchoBillingData = async (params: FetchParams): Promise<YuchoB
     totalAmount: items.reduce((sum, i) => sum + i.billingAmount, 0),
     exportableCount: exportableItems.length,
     exportableAmount: exportableItems.reduce((sum, i) => sum + i.billingAmount, 0),
+    amountExportableCount: amountItems.length,
+    amountExportableAmount: amountItems.reduce((sum, i) => sum + i.billingAmount, 0),
     excludedNoAccountCount,
     byCategory: {
       management: {
