@@ -242,7 +242,7 @@ const csvCell = (value: string): string => {
   return `"${value.replace(/"/g, '""')}"`;
 };
 
-/** 名簿用（支払人情報CSV）1行。金額は入れない。 */
+/** 名簿用（支払人情報CSV）1行。金額と、お客の漢字名は入れない。 */
 export const buildPayerMasterRow = (item: YuchoBillingItem): string => {
   const { branchCode, accountNumber } = resolveBranchAndAccount(item);
   const branchDigits = branchCode.replace(/[^\d]/g, '');
@@ -252,21 +252,26 @@ export const buildPayerMasterRow = (item: YuchoBillingItem): string => {
   const accountCell =
     accountDigits && Number(accountDigits) > 0 ? padLeftZero(accountDigits, 7) : '';
   const payerCode = derivePayerCode(item.customerId, item.contractPlotId) ?? '';
+  // 見本の自動払込み名簿と同じ。C列は半角カナ15文字、D列は「ゆうちょ銀行」。
+  // K列（支払人漢字名）は空。枠を消すと、うしろの番号がずれて読まれる。
+  const payerKana = padRight(getAccountKana(item), 30);
   const cells = [
     '',
     BANK_CODE,
-    '',
-    '',
+    padRight('ﾕｳﾁﾖ', 15),
+    'ゆうちょ銀行',
     branchCell,
     '',
     '',
     '1',
     accountCell,
-    getAccountKana(item),
-    (item.customerName ?? '').slice(0, 48),
+    payerKana,
+    '',
     payerCode,
   ];
-  return cells.map(csvCell).join(',');
+  return cells
+    .map((cell, index) => (index === 9 ? `"${cell.replace(/"/g, '""')}"` : csvCell(cell)))
+    .join(',');
 };
 
 /**

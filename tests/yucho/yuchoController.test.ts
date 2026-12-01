@@ -504,7 +504,7 @@ describe('yuchoController', () => {
       expect(decoded.includes('cp-1')).toBe(false);
     });
 
-    it('encodes Japanese kanji name in Shift-JIS for payer master', async () => {
+    it('does not put the kanji name in the payer master', async () => {
       mockPrisma.managementFee.findMany.mockResolvedValue([
         {
           id: 'f1',
@@ -525,7 +525,9 @@ describe('yuchoController', () => {
 
       const sent = (res.send as jest.Mock).mock.calls[0][0] as Buffer;
       const iconv = (await import('iconv-lite')).default;
-      expect(iconv.decode(sent, 'Shift_JIS').includes('山田太郎')).toBe(true);
+      const decoded = iconv.decode(sent, 'Shift_JIS');
+      expect(decoded.includes('山田太郎')).toBe(false);
+      expect(decoded.includes('ﾔﾏﾀﾞﾀﾛｳ')).toBe(true);
     });
 
     it('uses official debit filename', async () => {
