@@ -10,8 +10,6 @@ import { derivePayerCode } from './yuchoPayerCode';
 
 const LINE_SEP = '\r\n';
 const BANK_CODE = '9900';
-const PAYER_MASTER_HEADER =
-  '委託者コード,金融機関コード,金融機関カナ名,金融機関漢字名,支店コード,支店カナ名,支店漢字名,預金種目,口座番号,支払人カナ名,支払人漢字名,支払人コード';
 
 /**
  * 預金種目コード変換（Prisma enum → ゆうちょ code）
@@ -247,17 +245,23 @@ const csvCell = (value: string): string => {
 /** 名簿用（支払人情報CSV）1行。金額は入れない。 */
 export const buildPayerMasterRow = (item: YuchoBillingItem): string => {
   const { branchCode, accountNumber } = resolveBranchAndAccount(item);
+  const branchDigits = branchCode.replace(/[^\d]/g, '');
+  const accountDigits = String(accountNumber ?? '').replace(/[^\d]/g, '');
+  // 空の店番・口座を 000 / 0000000 にしない。公式は空欄のままにする。
+  const branchCell = branchDigits && Number(branchDigits) > 0 ? padLeftZero(branchDigits, 3) : '';
+  const accountCell =
+    accountDigits && Number(accountDigits) > 0 ? padLeftZero(accountDigits, 7) : '';
   const payerCode = derivePayerCode(item.customerId, item.contractPlotId) ?? '';
   const cells = [
     '',
     BANK_CODE,
     '',
     '',
-    padLeftZero(branchCode, 3),
+    branchCell,
     '',
     '',
     '1',
-    padLeftZero(accountNumber, 7),
+    accountCell,
     getAccountKana(item),
     (item.customerName ?? '').slice(0, 48),
     payerCode,
@@ -342,9 +346,10 @@ export const isZenginExportableItem = (item: YuchoBillingItem): boolean =>
   isExportableBillingItem(item) && Boolean(getAccountKana(item));
 
 export const buildPayerMasterCsv = ({ items }: BuildCsvParams): string => {
-  const billable = items.filter(isCsvExportableItem);
+  // 公式の支払人情報CSVは見出し行なし。ゆうちょ銀行でカナがある人は、店番や口座が空でも出す。
+  const billable = items.filter(isAmountCsvExportableItem);
   if (billable.length === 0) return '';
-  return [PAYER_MASTER_HEADER, ...billable.map(buildPayerMasterRow)].join(LINE_SEP) + LINE_SEP;
+  return billable.map(buildPayerMasterRow).join(LINE_SEP) + LINE_SEP;
 };
 
 export const buildDebitCsv = ({ items }: BuildCsvParams): string => {
