@@ -103,14 +103,16 @@ describe('buildPayerMasterRow（公式名簿CSV）', () => {
     expect(cells).toHaveLength(12);
     expect(cells[0]).toBe('');
     expect(cells[1]).toBe('9900');
-    expect(cells[2]).toBe('');
-    expect(cells[3]).toBe('');
+    expect(cells[2]).toBe('ﾕｳﾁﾖ'.padEnd(15));
+    expect(cells[3]).toBe('ゆうちょ銀行');
     expect(cells[7]).toBe('1');
   });
 
-  it('does not put amount in column 11 — that is the kanji name', () => {
+  it('leaves the kanji name column empty', () => {
     const cells = buildPayerMasterRow(baseItem()).split(',');
-    expect(cells[10]).toBe('山田太郎');
+    expect(cells).toHaveLength(12);
+    expect(cells[10]).toBe('');
+    expect(cells.join(',')).not.toContain('山田');
     expect(cells[10]).not.toBe('12000');
   });
 
@@ -134,8 +136,8 @@ describe('buildPayerMasterRow（公式名簿CSV）', () => {
     expect(buildPayerMasterRow(item).split(',')[8]).toBe('1234567');
   });
 
-  it('kana is half-width and not space-padded', () => {
-    expect(buildPayerMasterRow(baseItem()).split(',')[9]).toBe('ﾔﾏﾀﾞﾀﾛｳ');
+  it('payer kana is half-width, padded to 30, and quoted', () => {
+    expect(buildPayerMasterRow(baseItem()).split(',')[9]).toBe(`"${'ﾔﾏﾀﾞﾀﾛｳ'.padEnd(30)}"`);
   });
 });
 
@@ -191,7 +193,7 @@ describe('buildDebitCsv / buildPayerMasterCsv', () => {
     expect(cells[4]).toBe('');
     expect(cells[7]).toBe('1');
     expect(cells[8]).toBe('');
-    expect(cells[9]).toBe('ｷﾀﾞ ｷﾖﾐ');
+    expect(cells[9]).toBe(`"${'ｷﾀﾞ ｷﾖﾐ'.padEnd(30)}"`);
     expect(cells[4]).not.toBe('000');
     expect(cells[8]).not.toBe('0000000');
   });
