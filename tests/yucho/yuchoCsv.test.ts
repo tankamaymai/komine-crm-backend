@@ -163,12 +163,37 @@ describe('buildDebitCsv / buildPayerMasterCsv', () => {
     expect(lines[0]!.split(',')).toHaveLength(4);
   });
 
-  it('master CSV starts with the official header', () => {
+  it('名簿CSVは見出し行を付けず、1行目から人のデータ', () => {
     const csv = buildPayerMasterCsv({ items: [baseItem()] });
     const lines = csv.split('\r\n').filter((l) => l.length > 0);
-    expect(lines[0]).toContain('委託者コード');
-    expect(lines[0]).toContain('支払人コード');
-    expect(lines).toHaveLength(2);
+    expect(lines).toHaveLength(1);
+    expect(lines[0]?.startsWith(',9900,')).toBe(true);
+    expect(lines[0]).not.toContain('委託者コード');
+  });
+
+  it('ゆうちょ銀行で口座番号が無くても名簿に出し、店番と口座は空欄', () => {
+    const item = baseItem({
+      billingInfo: {
+        bankName: 'ゆうちょ銀行',
+        branchName: null,
+        accountType: null,
+        accountNumber: null,
+        accountHolder: 'キダ キヨミ',
+        yuchoSymbol: null,
+        yuchoNumber: null,
+      },
+    });
+    const lines = buildPayerMasterCsv({ items: [item] })
+      .split('\r\n')
+      .filter((l) => l.length > 0);
+    const cells = lines[0]?.split(',') ?? [];
+    expect(cells[1]).toBe('9900');
+    expect(cells[4]).toBe('');
+    expect(cells[7]).toBe('1');
+    expect(cells[8]).toBe('');
+    expect(cells[9]).toBe('ｷﾀﾞ ｷﾖﾐ');
+    expect(cells[4]).not.toBe('000');
+    expect(cells[8]).not.toBe('0000000');
   });
 
   it('skips items with no billingInfo or zero amount', () => {
@@ -205,7 +230,7 @@ describe('buildDebitCsv / buildPayerMasterCsv', () => {
       .split('\r\n')
       .filter((l) => l.length > 0);
     expect(lines).toEqual([',,ｷﾀﾞｷﾖﾐ,12000']);
-    expect(buildPayerMasterCsv({ items: [item] })).toBe('');
+    expect(buildPayerMasterCsv({ items: [item] })).toContain(',9900,');
     expect(isExportableBillingItem(item)).toBe(false);
   });
 });
