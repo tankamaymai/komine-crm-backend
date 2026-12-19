@@ -105,7 +105,8 @@
   "overrides": {
     "@hono/node-server": "1.19.14",
     "deepmerge-ts": "^8.0.2",
-    "handlebars": "4.7.10"
+    "handlebars": "4.7.10",
+    "effect": "^3.22.5"
   },
   "lint-staged": {
     "*.ts": [
