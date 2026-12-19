@@ -17,7 +17,10 @@ import {
 } from '../utils';
 import prisma from '../../db/prisma';
 import { ValidationError, NotFoundError } from '../../middleware/errorHandler';
-import { allowDuplicateAcceptance, assertAcceptanceNumberAvailable } from '../services/acceptanceNumberCheck';
+import {
+  allowDuplicateAcceptance,
+  assertAcceptanceNumberAvailable,
+} from '../services/acceptanceNumberCheck';
 import {
   recordContractPlotUpdated,
   recordCustomerCreated,

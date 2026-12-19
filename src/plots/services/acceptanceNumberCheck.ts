@@ -26,8 +26,7 @@ export async function assertAcceptanceNumberAvailable(
   });
   if (!existing) return;
 
-  const label =
-    existing.physicalPlot.display_number?.trim() || existing.physicalPlot.plot_number;
+  const label = existing.physicalPlot.display_number?.trim() || existing.physicalPlot.plot_number;
   throw new ConflictError(
     `この承諾書番号は、区画 ${label} でも使われています。このまま使いますか？`
   );
