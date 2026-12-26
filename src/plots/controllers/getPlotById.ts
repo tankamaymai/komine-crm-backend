@@ -208,6 +208,7 @@ export const getPlotById = async (
         workAddress: contact.work_address,
         workPhoneNumber: contact.work_phone_number,
         contactMethod: contact.contact_method,
+        emergencyContactFlag: contact.emergency_contact_flag,
         notes: contact.notes,
       })),
 
@@ -263,25 +264,28 @@ export const getPlotById = async (
         paymentStatus2: construction.payment_status_2,
         scheduledEndDate: construction.scheduled_end_date,
         constructionContent: construction.construction_content,
+        // 更新時に受け取る名前は notes。返す名前が違うと、編集画面で空に見えて保存時に消える
+        notes: construction.notes,
         constructionNotes: construction.notes,
       })),
 
-      // 合祀情報
-      collectiveBurial: contractPlot.collectiveBurial
-        ? {
-            id: contractPlot.collectiveBurial.id,
-            burialCapacity: contractPlot.collectiveBurial.burial_capacity,
-            currentBurialCount: contractPlot.collectiveBurial.current_burial_count,
-            capacityReachedDate: contractPlot.collectiveBurial.capacity_reached_date,
-            validityPeriodYears: contractPlot.collectiveBurial.validity_period_years,
-            billingScheduledDate: contractPlot.collectiveBurial.billing_scheduled_date,
-            billingStatus: contractPlot.collectiveBurial.billing_status,
-            billingAmount: contractPlot.collectiveBurial.billing_amount
-              ? Number(contractPlot.collectiveBurial.billing_amount)
-              : null,
-            notes: contractPlot.collectiveBurial.notes,
-          }
-        : null,
+      // 合祀情報（1:1 リレーションは deleted_at で絞り込めないため、ここで削除済みを除く）
+      collectiveBurial:
+        contractPlot.collectiveBurial && !contractPlot.collectiveBurial.deleted_at
+          ? {
+              id: contractPlot.collectiveBurial.id,
+              burialCapacity: contractPlot.collectiveBurial.burial_capacity,
+              currentBurialCount: contractPlot.collectiveBurial.current_burial_count,
+              capacityReachedDate: contractPlot.collectiveBurial.capacity_reached_date,
+              validityPeriodYears: contractPlot.collectiveBurial.validity_period_years,
+              billingScheduledDate: contractPlot.collectiveBurial.billing_scheduled_date,
+              billingStatus: contractPlot.collectiveBurial.billing_status,
+              billingAmount: contractPlot.collectiveBurial.billing_amount
+                ? Number(contractPlot.collectiveBurial.billing_amount)
+                : null,
+              notes: contractPlot.collectiveBurial.notes,
+            }
+          : null,
 
       // 履歴情報（日本語ラベル付与）
       histories: includeHistory ? histories.map(formatHistoryWithLabels) : undefined,
