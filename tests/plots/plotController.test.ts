@@ -991,6 +991,69 @@ describe('Plot Controller (ContractPlot Model)', () => {
       );
     });
 
+    describe('保存した内容を編集画面へ返す', () => {
+      const buildDetail = (overrides: Record<string, unknown>) => ({
+        id: 'cp1',
+        physical_plot_id: 'pp1',
+        contract_area_sqm: new Prisma.Decimal(3.6),
+        deleted_at: null,
+        physicalPlot: { id: 'pp1', area_sqm: new Prisma.Decimal(3.6) },
+        buriedPersons: [],
+        familyContacts: [],
+        gravestoneInfo: null,
+        constructionInfos: [],
+        collectiveBurial: null,
+        saleContractRoles: [],
+        usageFee: null,
+        managementFee: null,
+        ...overrides,
+      });
+
+      const getDetail = async (overrides: Record<string, unknown>) => {
+        mockPrisma.contractPlot.findUnique.mockResolvedValue(buildDetail(overrides));
+        mockRequest.params = { id: 'cp1' };
+        await getPlotById(mockRequest as Request, mockResponse as Response, mockNext);
+        expect(mockNext).not.toHaveBeenCalled();
+        return responseJson.mock.calls[0][0].data;
+      };
+
+      it('家族連絡先の緊急連絡先フラグを返す', async () => {
+        const data = await getDetail({
+          familyContacts: [{ id: 'fc1', name: '山田花子', emergency_contact_flag: true }],
+        });
+
+        expect(data.familyContacts[0].emergencyContactFlag).toBe(true);
+      });
+
+      it('工事の備考を、更新時に受け取るのと同じ名前（notes）で返す', async () => {
+        const data = await getDetail({
+          constructionInfos: [{ id: 'ci1', notes: '足場あり' }],
+        });
+
+        expect(data.constructionInfos[0].notes).toBe('足場あり');
+        // 以前からの名前も残す
+        expect(data.constructionInfos[0].constructionNotes).toBe('足場あり');
+      });
+
+      const collectiveBurial = { id: 'cb1', burial_capacity: 10, validity_period_years: 33 };
+
+      it('削除済みの合祀情報は返さない', async () => {
+        const data = await getDetail({
+          collectiveBurial: { ...collectiveBurial, deleted_at: new Date('2026-01-01') },
+        });
+
+        expect(data.collectiveBurial).toBeNull();
+      });
+
+      it('削除されていない合祀情報は返す', async () => {
+        const data = await getDetail({
+          collectiveBurial: { ...collectiveBurial, deleted_at: null },
+        });
+
+        expect(data.collectiveBurial).toEqual(expect.objectContaining({ id: 'cb1' }));
+      });
+    });
+
     it('should return 404 when contract plot not found', async () => {
       mockPrisma.contractPlot.findUnique.mockResolvedValue(null);
       mockRequest.params = { id: 'non-existent' };
@@ -1995,6 +2058,123 @@ describe('Plot Controller (ContractPlot Model)', () => {
 
       expect(mockNext).toHaveBeenCalledWith(expect.any(Error));
       expect(mockPrisma.saleContractRole.create).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('更新したのに保存されない項目をなくす', () => {
+    const contractorRole = {
+      id: 'scr1',
+      role: 'contractor',
+      customer: { id: 'c1', workInfo: null },
+      customer_id: 'c1',
+      deleted_at: null,
+    };
+    const usageFee = {
+      id: 'uf1',
+      calculation_type: '面積',
+      tax_type: '税込',
+      billing_type: '一括',
+      billing_years: '1',
+      usage_fee: '1000',
+      area: '3.6',
+      unit_price: '100',
+      payment_method: '振込',
+    };
+
+    const update = async (body: Record<string, unknown>, overrides = {}) => {
+      const existing = {
+        id: 'cp1',
+        physical_plot_id: 'pp1',
+        contract_area_sqm: new Prisma.Decimal(3.6),
+        physicalPlot: { id: 'pp1', area_sqm: new Prisma.Decimal(3.6) },
+        saleContractRoles: [contractorRole],
+        usageFee: null,
+        managementFee: null,
+        collectiveBurial: null,
+        gravestoneInfo: null,
+        ...overrides,
+      };
+      mockPrisma.contractPlot.findUnique.mockResolvedValue(existing);
+      mockPrisma.contractPlot.findMany.mockResolvedValue([]);
+      mockPrisma.contractPlot.update.mockResolvedValue(existing);
+      mockRequest.params = { id: 'cp1' };
+      mockRequest.body = body;
+      await updatePlot(mockRequest as Request, mockResponse as Response, mockNext);
+    };
+
+    it('使用料の請求区分・請求年数を更新し、履歴にも残す', async () => {
+      mockPrisma.usageFee.update.mockResolvedValue({
+        ...usageFee,
+        billing_type: '分割',
+        billing_years: '5',
+      });
+
+      await update({ usageFee: { billingType: '分割', billingYears: 5 } }, { usageFee });
+
+      expect(mockNext).not.toHaveBeenCalled();
+      expect(mockPrisma.usageFee.update).toHaveBeenCalledWith({
+        where: { id: 'uf1' },
+        data: { billing_type: '分割', billing_years: '5' },
+      });
+      expect(recordEntityUpdated).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({
+          entityType: 'UsageFee',
+          beforeRecord: expect.objectContaining({ billing_type: '一括', billing_years: '1' }),
+          afterRecord: expect.objectContaining({ billing_type: '分割', billing_years: '5' }),
+        })
+      );
+    });
+
+    it('使用料が無い区画に追加するときも、請求区分・請求年数を保存する', async () => {
+      mockPrisma.usageFee.create.mockResolvedValue(usageFee);
+
+      await update({ usageFee: { usageFee: 1000, billingType: '分割', billingYears: 5 } });
+
+      expect(mockNext).not.toHaveBeenCalled();
+      expect(mockPrisma.usageFee.create).toHaveBeenCalledWith({
+        data: expect.objectContaining({ billing_type: '分割', billing_years: '5' }),
+      });
+    });
+
+    it('空にした承諾書番号は、空文字ではなく未設定（null）で保存する', async () => {
+      await update({ saleContract: { acceptanceNumber: '' } });
+
+      expect(mockNext).not.toHaveBeenCalled();
+      expect(mockPrisma.contractPlot.update).toHaveBeenCalledWith({
+        where: { id: 'cp1' },
+        data: { acceptance_number: null },
+      });
+    });
+
+    it.each([
+      ['契約者', { customer: { phoneNumber: '0312345678' } }],
+      ['勤務先', { customer: {}, workInfo: { companyName: '小嶺商事' } }],
+      ['勤務先だけ', { workInfo: { companyName: '小嶺商事' } }],
+    ])('契約者が居ない区画に%sの変更が来たら、成功にせずエラーで知らせる', async (_label, body) => {
+      await update(body, { saleContractRoles: [] });
+
+      expect(mockNext).toHaveBeenCalledWith(expect.any(ValidationError));
+      expect(mockNext.mock.calls[0][0].message).toContain('契約者が登録されていない');
+      expect(responseStatus).not.toHaveBeenCalled();
+    });
+
+    it('契約者が居ない区画でも、契約者に触れない更新は通る', async () => {
+      await update({ customer: {}, saleContract: { price: 2000 } }, { saleContractRoles: [] });
+
+      expect(mockNext).not.toHaveBeenCalled();
+      expect(mockPrisma.contractPlot.update).toHaveBeenCalled();
+    });
+
+    it('契約者の項目が送られなくても、勤務先だけの変更を保存する', async () => {
+      mockPrisma.workInfo.create.mockResolvedValue({ id: 'w1' });
+
+      await update({ workInfo: { companyName: '小嶺商事' } });
+
+      expect(mockNext).not.toHaveBeenCalled();
+      expect(mockPrisma.workInfo.create).toHaveBeenCalledWith({
+        data: expect.objectContaining({ company_name: '小嶺商事', customer_id: 'c1' }),
+      });
     });
   });
 
