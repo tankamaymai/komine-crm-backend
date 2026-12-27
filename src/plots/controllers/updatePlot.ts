@@ -189,7 +189,7 @@ export async function updatePlotCore(
         : null;
     }
     if (input.saleContract.acceptanceNumber !== undefined) {
-      updateData.acceptance_number = input.saleContract.acceptanceNumber;
+      updateData.acceptance_number = input.saleContract.acceptanceNumber || null;
     }
     if (input.saleContract.acceptanceDate !== undefined) {
       updateData.acceptance_date = input.saleContract.acceptanceDate
@@ -318,55 +318,64 @@ export async function updatePlotCore(
   }
 
   // 4. Customerの更新
-  if (input.customer) {
+  const customerInput = input.customer ?? {};
+  const hasCustomerChange = Object.values(customerInput).some((value) => value !== undefined);
+  if (hasCustomerChange || input.workInfo !== undefined) {
     const primaryRole = existingContractPlot.saleContractRoles?.find(
       (role) => role.role === 'contractor'
     );
     const customerId = primaryRole?.customer.id;
 
+    // 書き込む相手が居ないまま成功を返すと「更新しました」と出るのに何も残らない
+    if (!customerId && (hasCustomerChange || input.workInfo)) {
+      throw new ValidationError(
+        'この区画には契約者が登録されていないため、契約者・勤務先の内容を保存できません。契約者・勤務先の欄を元に戻すと、ほかの項目は保存できます'
+      );
+    }
+
     if (customerId) {
       const customerUpdateData: Prisma.CustomerUpdateInput = {};
 
-      if (input.customer.name !== undefined) customerUpdateData.name = input.customer.name;
-      if (input.customer.nameKana !== undefined)
-        customerUpdateData.name_kana = input.customer.nameKana;
-      if (input.customer.birthDate !== undefined) {
-        customerUpdateData.birth_date = input.customer.birthDate
-          ? new Date(input.customer.birthDate)
+      if (customerInput.name !== undefined) customerUpdateData.name = customerInput.name;
+      if (customerInput.nameKana !== undefined)
+        customerUpdateData.name_kana = customerInput.nameKana;
+      if (customerInput.birthDate !== undefined) {
+        customerUpdateData.birth_date = customerInput.birthDate
+          ? new Date(customerInput.birthDate)
           : null;
       }
-      if (input.customer.gender !== undefined) customerUpdateData.gender = input.customer.gender;
-      if (input.customer.postalCode !== undefined)
-        customerUpdateData.postal_code = input.customer.postalCode;
-      if (input.customer.address !== undefined) customerUpdateData.address = input.customer.address;
-      if (input.customer.addressLine2 !== undefined)
-        customerUpdateData.address_line_2 = input.customer.addressLine2;
-      if (input.customer.registeredPostalCode !== undefined)
-        customerUpdateData.registered_postal_code = input.customer.registeredPostalCode;
-      if (input.customer.registeredAddress !== undefined)
-        customerUpdateData.registered_address = input.customer.registeredAddress;
-      if (input.customer.phoneNumber !== undefined)
-        customerUpdateData.phone_number = input.customer.phoneNumber;
-      if (input.customer.faxNumber !== undefined)
-        customerUpdateData.fax_number = input.customer.faxNumber;
-      if (input.customer.email !== undefined) customerUpdateData.email = input.customer.email;
+      if (customerInput.gender !== undefined) customerUpdateData.gender = customerInput.gender;
+      if (customerInput.postalCode !== undefined)
+        customerUpdateData.postal_code = customerInput.postalCode;
+      if (customerInput.address !== undefined) customerUpdateData.address = customerInput.address;
+      if (customerInput.addressLine2 !== undefined)
+        customerUpdateData.address_line_2 = customerInput.addressLine2;
+      if (customerInput.registeredPostalCode !== undefined)
+        customerUpdateData.registered_postal_code = customerInput.registeredPostalCode;
+      if (customerInput.registeredAddress !== undefined)
+        customerUpdateData.registered_address = customerInput.registeredAddress;
+      if (customerInput.phoneNumber !== undefined)
+        customerUpdateData.phone_number = customerInput.phoneNumber;
+      if (customerInput.faxNumber !== undefined)
+        customerUpdateData.fax_number = customerInput.faxNumber;
+      if (customerInput.email !== undefined) customerUpdateData.email = customerInput.email;
       // 振込先情報（ゆうちょ自動払込 CSV 出力用）
-      if (input.customer.bankName !== undefined)
-        customerUpdateData.bank_name = input.customer.bankName;
-      if (input.customer.branchName !== undefined)
-        customerUpdateData.branch_name = input.customer.branchName;
-      if (input.customer.accountType !== undefined)
-        customerUpdateData.account_type = input.customer.accountType;
-      if (input.customer.accountNumber !== undefined)
-        customerUpdateData.account_number = input.customer.accountNumber;
-      if (input.customer.accountHolder !== undefined)
-        customerUpdateData.account_holder = input.customer.accountHolder;
-      const customerYucho = input.customer as unknown as CustomerYuchoInput;
+      if (customerInput.bankName !== undefined)
+        customerUpdateData.bank_name = customerInput.bankName;
+      if (customerInput.branchName !== undefined)
+        customerUpdateData.branch_name = customerInput.branchName;
+      if (customerInput.accountType !== undefined)
+        customerUpdateData.account_type = customerInput.accountType;
+      if (customerInput.accountNumber !== undefined)
+        customerUpdateData.account_number = customerInput.accountNumber;
+      if (customerInput.accountHolder !== undefined)
+        customerUpdateData.account_holder = customerInput.accountHolder;
+      const customerYucho = customerInput as unknown as CustomerYuchoInput;
       if (customerYucho.yuchoSymbol !== undefined)
         customerUpdateData.yucho_symbol = customerYucho.yuchoSymbol;
       if (customerYucho.yuchoNumber !== undefined)
         customerUpdateData.yucho_number = customerYucho.yuchoNumber;
-      if (input.customer.notes !== undefined) customerUpdateData.notes = input.customer.notes;
+      if (customerInput.notes !== undefined) customerUpdateData.notes = customerInput.notes;
 
       // issue #66: update 戻り値を保持し section 13 で再取得しないようにする
       if (Object.keys(customerUpdateData).length > 0) {
@@ -636,6 +645,8 @@ export async function updatePlotCore(
             id: before.id,
             calculation_type: before.calculation_type,
             tax_type: before.tax_type,
+            billing_type: before.billing_type,
+            billing_years: before.billing_years,
             usage_fee: before.usage_fee,
             area: before.area,
             unit_price: before.unit_price,
@@ -650,6 +661,10 @@ export async function updatePlotCore(
       if (input.usageFee.calculationType !== undefined)
         usageFeeData.calculation_type = input.usageFee.calculationType;
       if (input.usageFee.taxType !== undefined) usageFeeData.tax_type = input.usageFee.taxType;
+      if (input.usageFee.billingType !== undefined)
+        usageFeeData.billing_type = input.usageFee.billingType;
+      if (input.usageFee.billingYears !== undefined)
+        usageFeeData.billing_years = String(input.usageFee.billingYears ?? '');
       if (input.usageFee.usageFee !== undefined)
         usageFeeData.usage_fee = String(input.usageFee.usageFee ?? '');
       if (input.usageFee.area !== undefined) usageFeeData.area = String(input.usageFee.area ?? '');
@@ -673,6 +688,8 @@ export async function updatePlotCore(
             beforeRecord: {
               calculation_type: before.calculation_type,
               tax_type: before.tax_type,
+              billing_type: before.billing_type,
+              billing_years: before.billing_years,
               usage_fee: before.usage_fee,
               area: before.area,
               unit_price: before.unit_price,
@@ -681,6 +698,8 @@ export async function updatePlotCore(
             afterRecord: {
               calculation_type: updated.calculation_type,
               tax_type: updated.tax_type,
+              billing_type: updated.billing_type,
+              billing_years: updated.billing_years,
               usage_fee: updated.usage_fee,
               area: updated.area,
               unit_price: updated.unit_price,
@@ -707,6 +726,8 @@ export async function updatePlotCore(
               id: created.id,
               calculation_type: created.calculation_type,
               tax_type: created.tax_type,
+              billing_type: created.billing_type,
+              billing_years: created.billing_years,
               usage_fee: created.usage_fee,
               area: created.area,
               unit_price: created.unit_price,
