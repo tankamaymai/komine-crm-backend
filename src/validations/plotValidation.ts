@@ -365,7 +365,9 @@ const collectiveBurialSchema = sharedCollectiveBurialSchema.optional().or(z.lite
 
 /** 契約として保存するとき、昔の契約登録と同じく番号と日付を必須にする */
 function requireContractIdentity(
-  saleContract: { acceptanceNumber?: string | null; permitDate?: string | null; startDate?: string | null } | undefined,
+  saleContract:
+    | { acceptanceNumber?: string | null; permitDate?: string | null; startDate?: string | null }
+    | undefined,
   ctx: z.RefinementCtx
 ) {
   if (!saleContract?.acceptanceNumber?.trim()) {
@@ -394,31 +396,33 @@ function requireContractIdentity(
 /**
  * ContractPlot作成リクエストのバリデーションスキーマ
  */
-export const createPlotSchema = z.object({
-  physicalPlot: physicalPlotSchema,
-  contractPlot: contractPlotSchema,
-  saleContract: saleContractSchema,
-  customer: customerSchema,
-  // 申込者（任意）。スキーマ欠落により validate() で剥がされ controller に届かなかった（#320）
-  applicant: sharedApplicantSchema.optional(),
-  workInfo: workInfoSchema,
-  billingInfo: contractPlotBillingInfoSchema,
-  usageFee: contractPlotUsageFeeSchema,
-  managementFee: contractPlotManagementFeeSchema,
-  // 墓石情報（任意）。スキーマ欠落により validate() で剥がされ controller に届かなかった（#320）
-  gravestoneInfo: gravestoneInfoSchema,
-  collectiveBurial: collectiveBurialSchema,
-  familyContacts: z.array(familyContactSchema).optional(),
-  // 埋葬者（任意）。スキーマ欠落により validate() で剥がされ、createPlot の保存処理
-  // （createPlot.ts:375-424, PR#335）に届かず HTTP 経路で破棄されていた（#384, #320 同型）
-  buriedPersons: buriedPersonsSchema.optional(),
-  // まとめ買いの2つ目以降の区画（任意）。無いときは今までどおり1区画の登録
-  additionalPlots: additionalPlotsFieldSchema,
-  // 承諾書番号が他契約と重なっても、警告のあと本人が「このまま」と選んだとき true
-  allowDuplicateAcceptanceNumber: z.boolean().optional(),
-}).superRefine((data, ctx) => {
-  requireContractIdentity(data.saleContract, ctx);
-});
+export const createPlotSchema = z
+  .object({
+    physicalPlot: physicalPlotSchema,
+    contractPlot: contractPlotSchema,
+    saleContract: saleContractSchema,
+    customer: customerSchema,
+    // 申込者（任意）。スキーマ欠落により validate() で剥がされ controller に届かなかった（#320）
+    applicant: sharedApplicantSchema.optional(),
+    workInfo: workInfoSchema,
+    billingInfo: contractPlotBillingInfoSchema,
+    usageFee: contractPlotUsageFeeSchema,
+    managementFee: contractPlotManagementFeeSchema,
+    // 墓石情報（任意）。スキーマ欠落により validate() で剥がされ controller に届かなかった（#320）
+    gravestoneInfo: gravestoneInfoSchema,
+    collectiveBurial: collectiveBurialSchema,
+    familyContacts: z.array(familyContactSchema).optional(),
+    // 埋葬者（任意）。スキーマ欠落により validate() で剥がされ、createPlot の保存処理
+    // （createPlot.ts:375-424, PR#335）に届かず HTTP 経路で破棄されていた（#384, #320 同型）
+    buriedPersons: buriedPersonsSchema.optional(),
+    // まとめ買いの2つ目以降の区画（任意）。無いときは今までどおり1区画の登録
+    additionalPlots: additionalPlotsFieldSchema,
+    // 承諾書番号が他契約と重なっても、警告のあと本人が「このまま」と選んだとき true
+    allowDuplicateAcceptanceNumber: z.boolean().optional(),
+  })
+  .superRefine((data, ctx) => {
+    requireContractIdentity(data.saleContract, ctx);
+  });
 
 /**
  * ContractPlot更新リクエストのバリデーションスキーマ
@@ -453,18 +457,20 @@ export const updatePlotSchema = z.object({
  * POST /plots/:id/contracts
  * physicalPlotセクションは不要（URLパラメータで指定されるため）
  */
-export const createPlotContractSchema = z.object({
-  contractPlot: contractPlotSchema,
-  saleContract: saleContractSchema,
-  customer: customerSchema,
-  workInfo: workInfoSchema,
-  billingInfo: contractPlotBillingInfoSchema,
-  usageFee: contractPlotUsageFeeSchema,
-  managementFee: contractPlotManagementFeeSchema,
-  allowDuplicateAcceptanceNumber: z.boolean().optional(),
-}).superRefine((data, ctx) => {
-  requireContractIdentity(data.saleContract, ctx);
-});
+export const createPlotContractSchema = z
+  .object({
+    contractPlot: contractPlotSchema,
+    saleContract: saleContractSchema,
+    customer: customerSchema,
+    workInfo: workInfoSchema,
+    billingInfo: contractPlotBillingInfoSchema,
+    usageFee: contractPlotUsageFeeSchema,
+    managementFee: contractPlotManagementFeeSchema,
+    allowDuplicateAcceptanceNumber: z.boolean().optional(),
+  })
+  .superRefine((data, ctx) => {
+    requireContractIdentity(data.saleContract, ctx);
+  });
 
 /**
  * 契約復活リクエストのバリデーションスキーマ

@@ -98,12 +98,12 @@ export const recalculateBillingPayments = async (
 
   await client.billing.update({
     where: { id: billingId },
-      data: {
-        paid_amount: paidAmount,
-        last_payment_date: lastPaymentDate,
-        status,
-        ...clearedNextPaymentDate(billing.amount, paidAmount),
-      },
+    data: {
+      paid_amount: paidAmount,
+      last_payment_date: lastPaymentDate,
+      status,
+      ...clearedNextPaymentDate(billing.amount, paidAmount),
+    },
   });
 
   // 入金集計が変わったので、紐付く ContractPlot の payment_status も再計算する（#162）

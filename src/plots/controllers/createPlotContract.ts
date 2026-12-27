@@ -16,7 +16,10 @@ import {
 } from '../utils';
 import prisma from '../../db/prisma';
 import { ValidationError } from '../../middleware/errorHandler';
-import { allowDuplicateAcceptance, assertAcceptanceNumberAvailable } from '../services/acceptanceNumberCheck';
+import {
+  allowDuplicateAcceptance,
+  assertAcceptanceNumberAvailable,
+} from '../services/acceptanceNumberCheck';
 import { getRequestLogger } from '../../utils/logger';
 
 /**

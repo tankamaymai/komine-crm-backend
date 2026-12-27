@@ -29,7 +29,10 @@ import {
 } from '../../collective-burials/utils';
 import prisma from '../../db/prisma';
 import { ValidationError, NotFoundError } from '../../middleware/errorHandler';
-import { allowDuplicateAcceptance, assertAcceptanceNumberAvailable } from '../services/acceptanceNumberCheck';
+import {
+  allowDuplicateAcceptance,
+  assertAcceptanceNumberAvailable,
+} from '../services/acceptanceNumberCheck';
 import { assertAssignableCustomer } from '../services/assertAssignableCustomer';
 import { createAdditionalPlotsForCustomer } from '../services/createAdditionalPlots';
 import {
