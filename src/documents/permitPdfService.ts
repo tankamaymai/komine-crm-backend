@@ -16,6 +16,7 @@ import {
   type PermitTemplateData,
 } from '@komine/types';
 import { logger } from '../utils/logger';
+import { layoutEnvelopePages } from './envelopeLayout';
 
 const TEMPLATE_DIR = path.join(__dirname, 'templates', 'permit');
 const FONT_REGULAR_PATH = path.join(TEMPLATE_DIR, 'NotoSansJP-Regular.ttf');
@@ -208,11 +209,13 @@ export async function generateEnvelopeLetterPdf(
   data: PermitTemplateData,
   options?: { includeBackground?: boolean }
 ): Promise<{ success: boolean; buffer?: Buffer; error?: string }> {
-  return generatePermitPdfFromPages(ENVELOPE_LETTER_PAGES, data, options);
+  const { pages } = layoutEnvelopePages(ENVELOPE_LETTER_PAGES, { ...data });
+  return generatePermitPdfFromPages(pages, data, options);
 }
 
 export async function generateEnvelopeBasePdf(
   data: PermitTemplateData
 ): Promise<{ success: boolean; buffer?: Buffer; error?: string }> {
-  return generatePermitPdfFromPages(ENVELOPE_BASE_PAGES, data);
+  const { pages } = layoutEnvelopePages(ENVELOPE_BASE_PAGES, { ...data });
+  return generatePermitPdfFromPages(pages, data);
 }
