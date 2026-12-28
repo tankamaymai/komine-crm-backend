@@ -19,6 +19,7 @@ import {
   type GenerateBulkInvoiceRequestInput,
   type PdfTemplateData,
 } from '@komine/types';
+import { pickEnvelopeAdjust } from '../documents/envelopeLayout';
 
 export {
   generatePdfRequestSchema,
@@ -45,6 +46,24 @@ const TEMPLATE_DATA_SCHEMAS = {
 } as const;
 
 /**
+ * 封筒の「大きさ・位置の調整」と「宛名の2行目」を検証済みデータに戻す。
+ * 共有スキーマ（permitTemplateDataSchema）に無い項目なので、検証を通すと消えてしまう。
+ */
+export function withEnvelopeAdjust(
+  templateType: DocumentTemplateType,
+  parsed: PdfTemplateData,
+  raw: unknown
+): PdfTemplateData {
+  if (templateType !== 'envelope-letter' && templateType !== 'envelope-base') return parsed;
+  const name2 = (raw as { recipientName2?: unknown } | null | undefined)?.recipientName2;
+  return {
+    ...parsed,
+    ...pickEnvelopeAdjust(raw),
+    ...(typeof name2 === 'string' && { recipientName2: name2 }),
+  } as PdfTemplateData;
+}
+
+/**
  * regeneratePdf で DB から復元した template_data を、
  * テンプレート種別に応じてパースする。
  * 不正なら ZodError をスロー。
@@ -54,5 +73,5 @@ export function parseTemplateData(
   raw: unknown
 ): PdfTemplateData {
   const schema = TEMPLATE_DATA_SCHEMAS[templateType];
-  return schema.parse(raw) as PdfTemplateData;
+  return withEnvelopeAdjust(templateType, schema.parse(raw) as PdfTemplateData, raw);
 }

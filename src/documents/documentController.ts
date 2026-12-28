@@ -20,7 +20,11 @@ import {
   DOCUMENT_TEMPLATE_TYPES,
   sanitizeDocumentFileName,
 } from '@komine/types';
-import { generatePdfRequestSchema, parseTemplateData } from '../validations/documentValidation';
+import {
+  generatePdfRequestSchema,
+  parseTemplateData,
+  withEnvelopeAdjust,
+} from '../validations/documentValidation';
 import prisma from '../db/prisma';
 import {
   buildDocumentFileKey,
@@ -628,8 +632,12 @@ export const generatePdf = async (req: Request, res: Response): Promise<void> =>
       });
       return;
     }
-    const { templateType, templateData, documentId, name, contractPlotId, customerId, textOnly } =
-      parsed.data;
+    const { templateType, documentId, name, contractPlotId, customerId, textOnly } = parsed.data;
+    const templateData = withEnvelopeAdjust(
+      templateType,
+      parsed.data.templateData as PdfTemplateData,
+      req.body.templateData
+    );
 
     // 関連データの存在確認（Zod は UUID 形式しか見ないため、
     // ここで実在チェックしないと document.create で FK 違反 (P2003) → 500 になる）
@@ -642,7 +650,7 @@ export const generatePdf = async (req: Request, res: Response): Promise<void> =>
     // textOnly は許可証・封筒書の直接印刷。絵は入れず、書類の保存もしない。
     const textOnlyPrint =
       textOnly === true && (templateType === 'permit' || templateType === 'envelope-letter');
-    const pdfResult = await generatePdfFromTemplate(templateType, templateData as PdfTemplateData, {
+    const pdfResult = await generatePdfFromTemplate(templateType, templateData, {
       textOnly: textOnlyPrint,
     });
 
