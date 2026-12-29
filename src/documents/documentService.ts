@@ -428,7 +428,9 @@ export async function generatePdfFromTemplate(
       });
     }
     if (templateType === 'envelope-base') {
-      return await generateEnvelopeBasePdf(data as PermitTemplateData);
+      return await generateEnvelopeBasePdf(data as PermitTemplateData, {
+        includeBackground: !options?.textOnly,
+      });
     }
 
     const html = loadAndRenderTemplate(templateType, data as unknown as Record<string, unknown>);
