@@ -96,6 +96,12 @@ function isDocumentTemplateType(value: unknown): value is DocumentTemplateType {
   );
 }
 
+/** 台紙や封筒の絵を描かずに、文字だけを刷れる書類 */
+const TEXT_ONLY_TEMPLATE_TYPES: readonly string[] = ['permit', 'envelope-letter', 'envelope-base'];
+function canPrintTextOnly(templateType: string | null): boolean {
+  return templateType !== null && TEXT_ONLY_TEMPLATE_TYPES.includes(templateType);
+}
+
 function formatZodIssues(err: ZodError): Array<{ field: string; message: string }> {
   return err.issues.map((issue) => ({
     field: issue.path.join('.') || '',
@@ -647,9 +653,8 @@ export const generatePdf = async (req: Request, res: Response): Promise<void> =>
       return;
     }
 
-    // textOnly は許可証・封筒書の直接印刷。絵は入れず、書類の保存もしない。
-    const textOnlyPrint =
-      textOnly === true && (templateType === 'permit' || templateType === 'envelope-letter');
+    // textOnly は許可証・封筒の直接印刷。絵は入れず、書類の保存もしない。
+    const textOnlyPrint = textOnly === true && canPrintTextOnly(templateType);
     const pdfResult = await generatePdfFromTemplate(templateType, templateData, {
       textOnly: textOnlyPrint,
     });
@@ -860,9 +865,7 @@ export const regeneratePdf = async (req: Request, res: Response): Promise<void> 
     }
 
     // 直接印刷は、保存済みの文字だけを同じ位置に出す。発行日時は動かさない。
-    const textOnlyPrint =
-      req.body?.textOnly === true &&
-      (document.template_type === 'permit' || document.template_type === 'envelope-letter');
+    const textOnlyPrint = req.body?.textOnly === true && canPrintTextOnly(document.template_type);
     const pdfResult = await generatePdfFromTemplate(document.template_type, templateData, {
       textOnly: textOnlyPrint,
     });

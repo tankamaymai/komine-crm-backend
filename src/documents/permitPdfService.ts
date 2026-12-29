@@ -16,7 +16,7 @@ import {
   type PermitTemplateData,
 } from '@komine/types';
 import { logger } from '../utils/logger';
-import { layoutEnvelopePages } from './envelopeLayout';
+import { ENVELOPE_BASE_PAPER, layoutEnvelopePages } from './envelopeLayout';
 
 const TEMPLATE_DIR = path.join(__dirname, 'templates', 'permit');
 const FONT_REGULAR_PATH = path.join(TEMPLATE_DIR, 'NotoSansJP-Regular.ttf');
@@ -39,6 +39,70 @@ function getValue(data: PermitTemplateData, id: string): string {
   return String(v);
 }
 
+/** 縦書き用の形が書体に無いので、90度回して刷る字（住所の番地の「-」など） */
+const ROTATED_IN_VERTICAL = new Set(Array.from('-‐‑‒–—−－ｰ─━﹘﹣()[]{}=＝~'));
+
+const _outlineCache = new Map<Buffer, ReturnType<typeof fontkit.create>>();
+/** 字の形の中心を知るために、書体を直接開く */
+function outlineFont(bytes: Buffer): ReturnType<typeof fontkit.create> {
+  let font = _outlineCache.get(bytes);
+  if (!font) {
+    font = fontkit.create(bytes);
+    _outlineCache.set(bytes, font);
+  }
+  return font;
+}
+
+interface FieldFont {
+  font: PDFFont;
+  /** 縦書き用の形（「ー」やかっこ）に差し替えて刷る書体 */
+  vertical: PDFFont;
+  bytes: Buffer;
+}
+
+/** 縦書きの欄を、1文字ずつ上から下へ置く */
+function drawVertical(
+  page: import('pdf-lib').PDFPage,
+  field: PermitField,
+  value: string,
+  fonts: FieldFont
+): void {
+  const size = field.fontSize;
+  // field.y は 1 文字目の上端。文字の頭がそこへ来るよう、少し下げて描く。
+  const lineHeight = field.lineHeight ?? size * 1.3;
+  const firstBaseline = field.y - size * 0.88;
+
+  Array.from(value).forEach((ch, i) => {
+    const cy = firstBaseline - i * lineHeight;
+    if (ROTATED_IN_VERTICAL.has(ch)) {
+      const outline = outlineFont(fonts.bytes);
+      const box = outline.layout(ch).glyphs[0]!.bbox;
+      const scale = size / outline.unitsPerEm;
+      const gx = ((box.minX + box.maxX) / 2) * scale;
+      const gy = ((box.minY + box.maxY) / 2) * scale;
+      // 右へ90度回すと、原点から右へ gy・下へ gx の所が字の真ん中になる。
+      // それが1マスの真ん中（上端から半文字下）に来るように原点を決める
+      page.drawText(ch, {
+        x: field.x - gy,
+        y: cy + size * 0.38 + gx,
+        size,
+        font: fonts.font,
+        rotate: degrees(-90),
+        color: rgb(0, 0, 0),
+      });
+      return;
+    }
+    const w = fonts.vertical.widthOfTextAtSize(ch, size);
+    page.drawText(ch, {
+      x: field.x - w / 2,
+      y: cy,
+      size,
+      font: fonts.vertical,
+      color: rgb(0, 0, 0),
+    });
+  });
+}
+
 /**
  * 指定のフィールドにテキストを描画
  * pdf-lib の座標系（原点: 左下）で計算。
@@ -47,30 +111,14 @@ function drawField(
   page: import('pdf-lib').PDFPage,
   field: PermitField,
   value: string,
-  fontRegular: PDFFont,
-  fontBold: PDFFont
+  fonts: FieldFont
 ): void {
   if (!value) return;
-  const font = field.bold ? fontBold : fontRegular;
+  const { font } = fonts;
   const size = field.fontSize;
 
   if (field.direction === 'vertical') {
-    // field.y は 1 文字目の上端。文字の頭がそこへ来るよう、少し下げて描く。
-    const lineHeight = field.lineHeight ?? size * 1.3;
-    const firstBaseline = field.y - size * 0.88;
-    const chars = Array.from(value);
-    chars.forEach((ch, i) => {
-      const w = font.widthOfTextAtSize(ch, size);
-      const cx = field.x - w / 2;
-      const cy = firstBaseline - i * lineHeight;
-      page.drawText(ch, {
-        x: cx,
-        y: cy,
-        size,
-        font,
-        color: rgb(0, 0, 0),
-      });
-    });
+    drawVertical(page, field, value, fonts);
     return;
   }
 
@@ -126,6 +174,24 @@ export async function generatePermitPdfFromPages(
     const fontRegular = await outDoc.embedFont(fonts.regular, { subset: true });
     const fontBold = await outDoc.embedFont(fonts.bold, { subset: true });
 
+    // 縦書き用の形に差し替える書体は、縦書きの欄がある書類だけに入れる
+    const hasVertical = pages.some((pageDef) =>
+      pageDef.fields.some((field) => field.direction === 'vertical')
+    );
+    const verticalOptions = { subset: true, features: { vert: true } };
+    const verticalRegular = hasVertical
+      ? await outDoc.embedFont(fonts.regular, verticalOptions)
+      : fontRegular;
+    const verticalBold = hasVertical
+      ? await outDoc.embedFont(fonts.bold, verticalOptions)
+      : fontBold;
+    const regular: FieldFont = {
+      font: fontRegular,
+      vertical: verticalRegular,
+      bytes: fonts.regular,
+    };
+    const bold: FieldFont = { font: fontBold, vertical: verticalBold, bytes: fonts.bold };
+
     const includeBackground = options?.includeBackground !== false;
 
     for (const pageDef of pages) {
@@ -155,7 +221,7 @@ export async function generatePermitPdfFromPages(
 
       for (const field of pageDef.fields) {
         const value = getValue(data, field.id);
-        drawField(newPage, field, value, fontRegular, fontBold);
+        drawField(newPage, field, value, field.bold ? bold : regular);
       }
     }
 
@@ -213,9 +279,27 @@ export async function generateEnvelopeLetterPdf(
   return generatePermitPdfFromPages(pages, data, options);
 }
 
+/**
+ * 台紙の絵（B4）の下と右の余りを落として、実物の封筒の大きさにする。
+ * 左端と上端は動かさないので、封筒から見た文字の位置は変わらない。
+ */
+function toEnvelopeBasePaper(pages: readonly PermitPage[]): PermitPage[] {
+  return pages.map((page) => {
+    const cut = page.heightPt - ENVELOPE_BASE_PAPER.heightPt;
+    return {
+      ...page,
+      ...ENVELOPE_BASE_PAPER,
+      fields: page.fields.map((field) => ({ ...field, y: field.y - cut })),
+    };
+  });
+}
+
 export async function generateEnvelopeBasePdf(
-  data: PermitTemplateData
+  data: PermitTemplateData,
+  options?: { includeBackground?: boolean }
 ): Promise<{ success: boolean; buffer?: Buffer; error?: string }> {
   const { pages } = layoutEnvelopePages(ENVELOPE_BASE_PAGES, { ...data });
-  return generatePermitPdfFromPages(pages, data);
+  // 文字だけ刷るときは、用紙を実物の封筒に合わせる
+  const paper = options?.includeBackground === false ? toEnvelopeBasePaper(pages) : pages;
+  return generatePermitPdfFromPages(paper, data, options);
 }

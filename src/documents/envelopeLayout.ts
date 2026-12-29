@@ -13,6 +13,12 @@ import { ENVELOPE_BASE_PAGES, type PermitField, type PermitPage } from '@komine/
 
 const PT_PER_MM = 72 / 25.4;
 
+/** 封筒大の実物は角形2号（24 × 33.2cm）。台紙の絵（B4）の左上に写っている */
+export const ENVELOPE_BASE_PAPER = {
+  widthPt: 240 * PT_PER_MM,
+  heightPt: 332 * PT_PER_MM,
+} as const;
+
 /** 封筒大の台紙に刷ってあるロゴ・社名・住所の範囲（pt・左下が原点）。台紙の絵を測った値 */
 export const ENVELOPE_BASE_LOGO = { left: 198, right: 484, bottom: 147, top: 495 } as const;
 /** ロゴと文字のあいだに空ける幅（約3.5mm） */
@@ -115,9 +121,12 @@ function fitColumn(count: number, size: number, lineHeight: number, available: n
   return { size: floor, lineHeight: floor * MIN_LINE_RATIO, overflow: true };
 }
 
+const isEnvelopeBase = (page: PermitPage): boolean =>
+  page.baseFile === ENVELOPE_BASE_PAGES[0]?.baseFile;
+
 /** この列の文字が使える下の限度（pt） */
 function bottomLimit(page: PermitPage, x: number, halfWidth: number): number {
-  if (page.baseFile !== ENVELOPE_BASE_PAGES[0]?.baseFile) return PAGE_BOTTOM_PT;
+  if (!isEnvelopeBase(page)) return PAGE_BOTTOM_PT;
   const overLogo =
     x + halfWidth > ENVELOPE_BASE_LOGO.left - ENVELOPE_LOGO_GAP_PT &&
     x - halfWidth < ENVELOPE_BASE_LOGO.right + ENVELOPE_LOGO_GAP_PT;
@@ -204,8 +213,9 @@ export function layoutEnvelopePages(
     // 2列のときは、真ん中を紙の中に収めてから左右に開く。端でも2列が寄らないように
     const spread = offset * scale;
     const reach = (widest * Math.max(scale, 1)) / 2 + Math.abs(spread);
+    const paperRight = isEnvelopeBase(page) ? ENVELOPE_BASE_PAPER.widthPt : page.widthPt;
     const x =
-      clamp(centerX + right, PAGE_EDGE_PT + reach, page.widthPt - PAGE_EDGE_PT - reach) + spread;
+      clamp(centerX + right, PAGE_EDGE_PT + reach, paperRight - PAGE_EDGE_PT - reach) + spread;
     const y = Math.min(field.y - drop - down, page.heightPt - PAGE_EDGE_PT);
 
     const count = Array.from(String(data[field.id] ?? '').trimEnd()).length;
