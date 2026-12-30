@@ -28,6 +28,7 @@ export { getVacantPlots } from './getVacantPlots';
 export { getContractorPlots } from './getContractorPlots';
 export { getPlotMap } from './getPlotMap';
 export { putPlotMapPositions } from './putPlotMapPositions';
+export { getCemeteryMap, getCemeteryMapStatus, getCemeteryMapFrame } from './cemeteryMap';
 export { getInventoryMonthlyReport } from './getInventoryMonthlyReport';
 export { getInventoryVacantLedger, getInventorySalesLedger } from './getInventoryLedger';
 

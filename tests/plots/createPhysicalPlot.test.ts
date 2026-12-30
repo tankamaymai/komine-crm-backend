@@ -22,6 +22,16 @@ jest.mock('@prisma/client', () => ({
   },
 }));
 
+// ここの偽の prisma は $transaction を持たないので、結びつけは必ず失敗する
+jest.mock('../../src/plots/services/cemeteryMapLinkService', () => {
+  const actual = jest.requireActual('../../src/plots/services/cemeteryMapLinkService');
+  return { ...actual, relinkCemeteryMapSafely: jest.fn(actual.relinkCemeteryMapSafely) };
+});
+
+import {
+  relinkCemeteryMap,
+  relinkCemeteryMapSafely,
+} from '../../src/plots/services/cemeteryMapLinkService';
 import { createPhysicalPlot } from '../../src/plots/controllers/createPhysicalPlot';
 import { ConflictError } from '../../src/middleware/errorHandler';
 
@@ -74,6 +84,7 @@ describe('createPhysicalPlot', () => {
       })
     );
     expect(responseStatus).toHaveBeenCalledWith(201);
+    expect(relinkCemeteryMapSafely).toHaveBeenCalledTimes(1);
     expect(responseJson).toHaveBeenCalledWith(
       expect.objectContaining({
         success: true,
@@ -86,6 +97,33 @@ describe('createPhysicalPlot', () => {
       })
     );
     expect(mockNext).not.toHaveBeenCalled();
+  });
+
+  it('地図との結びつけに失敗しても、登録は成功のまま返す', async () => {
+    mockPrisma.physicalPlot.findUnique.mockResolvedValue(null);
+    mockPrisma.physicalPlot.create.mockResolvedValue({
+      id: 'pp-new',
+      plot_number: 'A-1',
+      area_sqm: { toNumber: () => 3.6 },
+    });
+    mockRequest.body = { plotNumber: 'A-1', areaName: 'A' };
+
+    await createPhysicalPlot(mockRequest as Request, mockResponse as Response, mockNext);
+
+    await expect(relinkCemeteryMap(mockPrisma)).rejects.toThrow();
+    expect(relinkCemeteryMapSafely).toHaveBeenCalledTimes(1);
+    expect(responseStatus).toHaveBeenCalledWith(201);
+    expect(mockNext).not.toHaveBeenCalled();
+  });
+
+  it('同じ番号があって登録しなかった時は、結び直さない', async () => {
+    mockPrisma.physicalPlot.findUnique.mockResolvedValue({ id: 'pp1' });
+    mockRequest.body = { plotNumber: 'A-1', areaName: 'A' };
+
+    await createPhysicalPlot(mockRequest as Request, mockResponse as Response, mockNext);
+
+    expect(mockNext).toHaveBeenCalledWith(expect.any(ConflictError));
+    expect(relinkCemeteryMapSafely).not.toHaveBeenCalled();
   });
 
   it('areaSqm 省略時はデフォルト 3.6 で登録する', async () => {

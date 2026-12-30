@@ -37,19 +37,24 @@ import {
   findFinalBurialDate,
 } from '../../collective-burials/utils';
 import { assertAssignableCustomer } from '../services/assertAssignableCustomer';
+import { relinkCemeteryMapSafely } from '../services/cemeteryMapLinkService';
 
 type Tx = Prisma.TransactionClient;
 
 /**
  * 契約区画更新のトランザクション内処理
  * トランザクション境界の外から再利用できるよう外部化
+ *
+ * plotRenamed: 物理区画の番号か区が変わったか（霊園の地図の枠と結び直すかの判断に使う）
  */
 export async function updatePlotCore(
   tx: Tx,
   id: string,
   input: UpdatePlotRequest,
   req: Request
-): Promise<void> {
+): Promise<{ plotRenamed: boolean }> {
+  let plotRenamed = false;
+
   if (input.saleContract?.acceptanceNumber) {
     await assertAcceptanceNumberAvailable(
       tx,
@@ -110,6 +115,9 @@ export async function updatePlotCore(
         where: { id: physicalPlotId },
         data: ppUpdateData,
       });
+      plotRenamed =
+        beforePp.plot_number !== updatedPp.plot_number ||
+        beforePp.area_name !== updatedPp.area_name;
       await recordEntityUpdated(tx, {
         entityType: 'PhysicalPlot',
         entityId: physicalPlotId,
@@ -1670,6 +1678,8 @@ export async function updatePlotCore(
   // 主契約者カナのスナップショット同期（#282）: ロール構成・顧客名の変更を反映する。
   // 契約者名ソート（sortBy=customerName）の DB 側ページングが参照する。
   await syncPrimaryContractorNameKana(tx, id);
+
+  return { plotRenamed };
 }
 
 /**
@@ -1687,16 +1697,16 @@ export const updatePlot = async (
 
     // 履歴記録の createMany バッチ化・不要な findUnique 削減（issue #66）で
     // クエリ数は線形増加から定数的な増加に抑制。暫定 30 秒から 10 秒に短縮。
-    await prisma.$transaction(
-      async (tx) => {
-        await updatePlotCore(tx, id as string, input, req);
-      },
+    const { plotRenamed } = await prisma.$transaction(
+      async (tx) => updatePlotCore(tx, id as string, input, req),
       {
         timeout: 10000,
         // 在庫面積・status再計算を含むため並行更新と直列化する（#278）
         isolationLevel: Prisma.TransactionIsolationLevel.Serializable,
       }
     );
+
+    if (plotRenamed) await relinkCemeteryMapSafely(prisma);
 
     // 更新後のデータを取得して返却
     const updatedContractPlot = await prisma.contractPlot.findUnique({

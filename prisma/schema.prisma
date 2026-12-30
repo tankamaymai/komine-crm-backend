@@ -145,6 +145,7 @@ model PhysicalPlot {
   // Relations
   contractPlots ContractPlot[] // 契約区画（1:N）
   histories     History[] // 更新履歴（1:N）
+  mapFrames     CemeteryMapFramePlot[] // 霊園の地図の枠
 
   @@index([plot_number])
   @@index([area_name])
@@ -593,6 +594,62 @@ model PlotMapCellPosition {
   @@unique([map_id, origin_row, origin_col])
   @@unique([map_id, row, col])
   @@map("plot_map_cell_positions")
+}
+
+// 霊園の地図の土台。形のデータは公開しないため、取り込み用のファイルから入れる
+model CemeteryMap {
+  id         String   @id @default(uuid())
+  name       String   @db.VarChar(100)
+  width      Float
+  height     Float
+  base       Json // 道・芝生・建物・目印・区の範囲
+  updated_at DateTime @default(now()) @updatedAt
+
+  frames CemeteryMapFrame[]
+
+  @@map("cemetery_maps")
+}
+
+// 霊園の地図の枠（お墓1区画分、または施設）
+model CemeteryMapFrame {
+  id          String    @id @default(uuid())
+  map_id      String
+  source_key  String?   @unique @db.VarChar(100) // 取り込みファイル内の番号。職員が作った枠は空
+  kind        String    @db.VarChar(20) // grave | facility
+  section_key String    @db.VarChar(50)
+  label       String?   @db.VarChar(200) // 確かめられない番号は空
+  corners     Json // 角の座標
+  plot_map_id String?   @db.VarChar(50) // 施設の中の区画図
+  unsellable  Boolean   @default(false)
+  parent_id   String? // 分割元の枠
+  edited_by   Int?
+  updated_at  DateTime  @default(now()) @updatedAt
+  deleted_at  DateTime?
+
+  map    CemeteryMap            @relation(fields: [map_id], references: [id], onDelete: Cascade)
+  parent CemeteryMapFrame?      @relation("FrameSplit", fields: [parent_id], references: [id], onDelete: SetNull)
+  splits CemeteryMapFrame[]     @relation("FrameSplit")
+  plots  CemeteryMapFramePlot[]
+
+  @@index([map_id])
+  @@index([parent_id])
+  @@map("cemetery_map_frames")
+}
+
+// 枠と物理区画の結びつき
+model CemeteryMapFramePlot {
+  frame_id         String
+  physical_plot_id String
+  source           String   @db.VarChar(10) // auto | staff
+  created_by       Int?
+  created_at       DateTime @default(now())
+
+  frame        CemeteryMapFrame @relation(fields: [frame_id], references: [id], onDelete: Cascade)
+  physicalPlot PhysicalPlot     @relation(fields: [physical_plot_id], references: [id], onDelete: Cascade)
+
+  @@id([frame_id, physical_plot_id])
+  @@index([physical_plot_id])
+  @@map("cemetery_map_frame_plots")
 }
 
 // 更新履歴テーブル

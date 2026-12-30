@@ -34,6 +34,7 @@ import {
   assertAcceptanceNumberAvailable,
 } from '../services/acceptanceNumberCheck';
 import { assertAssignableCustomer } from '../services/assertAssignableCustomer';
+import { relinkCemeteryMapSafely } from '../services/cemeteryMapLinkService';
 import { createAdditionalPlotsForCustomer } from '../services/createAdditionalPlots';
 import {
   recordContractPlotCreated,
@@ -601,6 +602,9 @@ export const createPlot = async (
       // 在庫面積の検証・作成・status再計算を並行更新と直列化する（#278）
       { isolationLevel: Prisma.TransactionIsolationLevel.Serializable }
     );
+
+    // 区画も新しく作った時だけ、霊園の地図の枠と結び直す
+    if (!input.physicalPlot.id) await relinkCemeteryMapSafely(prisma);
 
     // 作成完了後、詳細情報を取得して返却
     const createdContractPlot = await prisma.contractPlot.findUnique({
