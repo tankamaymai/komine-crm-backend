@@ -230,6 +230,19 @@ const fetchManagementBillingItems = async (params: FetchParams): Promise<YuchoBi
       .map((billing) => billing.contract_plot_id)
   );
 
+  // 請求書の一括印刷で「請求として記録する」と、最終請求月がその年に進む。
+  // 最終請求月だけで見ると、請求したばかりの人が「今年の番ではない」になって
+  // 引き落としから漏れるため、請求データがある人は番が来ているとみなす。
+  const billedThisYear = new Set(
+    yearBillings
+      .filter((billing) =>
+        isYearFullyPaid(billing)
+          ? status === 'paid' && billing.use_start_year === year
+          : billing.amount > 0 && coversYear(billing, year)
+      )
+      .map((billing) => billing.contract_plot_id)
+  );
+
   const items: YuchoBillingItem[] = [];
   for (const fee of fees) {
     const billingMonth = parseBillingMonth(fee.billing_month);
@@ -237,7 +250,14 @@ const fetchManagementBillingItems = async (params: FetchParams): Promise<YuchoBi
     if (month != null && billingMonth !== month) continue;
     // 月指定なし(年単位)の場合は billing_month が設定されているもののみ
     if (month == null && billingMonth == null) continue;
-    if (!isManagementFeeDueThisYear(year, fee.billing_years, fee.last_billing_month)) continue;
+    const isBilledCycle =
+      parseFeeCycleYears(fee.billing_years) != null && billedThisYear.has(fee.contract_plot_id);
+    if (
+      !isBilledCycle &&
+      !isManagementFeeDueThisYear(year, fee.billing_years, fee.last_billing_month)
+    ) {
+      continue;
+    }
 
     const thisYearPaid = paidThisYear.has(fee.contract_plot_id);
     if (status === 'unbilled' || status === 'billed') {

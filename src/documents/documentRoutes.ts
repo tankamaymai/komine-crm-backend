@@ -18,7 +18,11 @@ import {
   getDocumentDownloadUrl,
   getDocumentFile,
 } from './documentController';
-import { getBulkInvoiceTargets, generateBulkInvoice } from './bulkInvoiceController';
+import {
+  getBulkInvoiceTargets,
+  generateBulkInvoice,
+  recordBulkInvoice,
+} from './bulkInvoiceController';
 import { documentFileUpload } from './uploadMiddleware';
 
 const router = Router();
@@ -36,6 +40,13 @@ router.post(
   authenticate,
   requirePermission(['operator', 'manager', 'admin']),
   withLogging('Documents', 'generateBulkInvoice', generateBulkInvoice)
+);
+
+router.post(
+  '/bulk-invoice/record',
+  authenticate,
+  requirePermission(['operator', 'manager', 'admin']),
+  withLogging('Documents', 'recordBulkInvoice', recordBulkInvoice)
 );
 
 // 書類一覧取得

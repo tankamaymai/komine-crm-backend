@@ -13,6 +13,7 @@ import {
   selectBillableFees,
   attachContractDetails,
   excludePrepaidFees,
+  advanceSettledYears,
   type BulkInvoiceContractDetail,
   type BulkInvoiceSourceRow,
   type BulkInvoiceBillableFee,
@@ -337,5 +338,66 @@ describe('excludePrepaidFees', () => {
     ]);
 
     expect(excludePrepaidFees(fees, billings)).toEqual([]);
+  });
+});
+
+describe('advanceSettledYears', () => {
+  const fee = (over: Partial<BulkInvoiceBillableFee> = {}): BulkInvoiceBillableFee => ({
+    contractPlotId: 'plot-1',
+    billingYears: 1,
+    billingMonth: 10,
+    lastBillingMonth: '2025-10',
+    targetYear: 2026,
+    amount: 5000,
+    nextNoticeDate: '2027年10月',
+    overdue: true,
+    ...over,
+  });
+  const billing = (year: number, paid: boolean) => ({
+    use_start_year: year,
+    use_end_year: year,
+    paid,
+  });
+
+  it('毎年払いで去年分が入金済みなら、今年分を対象にする（今年の請求が漏れない）', () => {
+    const [result] = advanceSettledYears(
+      [fee()],
+      new Map([['plot-1', [billing(2026, true)]]]),
+      2027
+    );
+    expect(result).toMatchObject({
+      targetYear: 2027,
+      overdue: false,
+      nextNoticeDate: '2028年10月',
+    });
+  });
+
+  it('毎年払いで去年分を請求済み（未入金）なら、今年分を対象にする', () => {
+    const [result] = advanceSettledYears(
+      [fee()],
+      new Map([['plot-1', [billing(2026, false)]]]),
+      2027
+    );
+    expect(result?.targetYear).toBe(2027);
+  });
+
+  it('去年分の請求が無ければ、請求漏れとして去年のまま残す', () => {
+    expect(advanceSettledYears([fee()], new Map(), 2027)).toEqual([fee()]);
+  });
+
+  it('指定した年より先へは進めない', () => {
+    const [result] = advanceSettledYears(
+      [fee({ targetYear: 2027, overdue: false })],
+      new Map([['plot-1', [billing(2027, true)]]]),
+      2027
+    );
+    expect(result?.targetYear).toBe(2027);
+  });
+
+  it('5年払いは、未入金の請求があるだけでは先へ進めない', () => {
+    const five = fee({ billingYears: 5, targetYear: 2022 });
+    expect(
+      advanceSettledYears([five], new Map([['plot-1', [billing(2022, false)]]]), 2027)
+    ).toEqual([five]);
   });
 });

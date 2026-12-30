@@ -18,6 +18,7 @@ interface MockContract {
     management_fee: string | null;
     billing_month: string | null;
     billing_years: string | null;
+    billing_type?: string | null;
   } | null;
   saleContractRoles: Array<{ role: string; customer_id: string }>;
   billings: Array<{ use_start_year: number | null; use_end_year: number | null }>;
@@ -266,5 +267,26 @@ describe('generateManagementFeeBillings (#196)', () => {
     expect(billingCreate).toHaveBeenCalledWith({
       data: [expect.objectContaining({ customer_id: 'c-app' })],
     });
+  });
+
+  it.each([
+    ['請求年数が 0', { billing_years: '0', billing_type: 'PERPETUAL' }],
+    ['請求区分が永代', { billing_years: '1', billing_type: 'PERPETUAL' }],
+    ['請求区分が空でも請求年数が 0', { billing_years: '0', billing_type: null }],
+  ])('永代の人（%s）には毎年の請求を作らない', async (_label, over) => {
+    const { prisma, billingCreate } = buildPrisma([
+      buildContract({
+        managementFee: { management_fee: '115500', billing_month: '0', ...over },
+      }),
+    ]);
+    const r = await generateManagementFeeBillings(prisma, {
+      targetYear: 2027,
+      month: 3,
+      apply: true,
+    });
+
+    expect(r.created).toBe(0);
+    expect(r.skippedPerpetual).toBe(1);
+    expect(billingCreate).not.toHaveBeenCalled();
   });
 });

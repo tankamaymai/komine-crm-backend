@@ -1,7 +1,8 @@
 /**
  * 請求書（護持費のお知らせ）一括印刷の対象抽出ロジック
  *
- * 年払い以外（十年一回・五年一回）の契約者は、請求年が来た年にだけ請求書を送る。
+ * 契約者には、請求年が来た年にだけ請求書を送る（毎年・五年一回・十年一回）。
+ * 請求年数 0 は永代（一度だけ払う人）なので対象にしない。
  * どこまで請求済みかは `management_fees.last_billing_month`（YYYYMM）が唯一の情報源で、
  *
  *     次回の請求年 = 最終請求月の年 + 請求年数
@@ -214,6 +215,50 @@ function compareByPlotOrder(a: BulkInvoiceTarget, b: BulkInvoiceTarget): number 
     compare(a.plotNumber, b.plotNumber) ||
     a.contractPlotId.localeCompare(b.contractPlotId)
   );
+}
+
+/** 管理料請求の年と、入金済みかどうか */
+export interface MgmtBillingWithPaid extends ExistingMgmtBilling {
+  paid: boolean;
+}
+
+/**
+ * 済んでいる年のぶんだけ、請求の対象年を先へ進める。
+ *
+ * 入金や「この月の請求を作る」では最終請求月が動かない。そのため最終請求月だけで
+ * 数えると、去年分を払った毎年払いの人が「去年分は支払済み」として落ち、今年分の
+ * 請求書が届かなくなる。
+ *
+ * 毎年払いは、未入金でも請求済みの年なら進める（古い年は未収金一覧で追えるため、
+ * 今年は今年分を送る）。5年・10年は、入金済みの時だけ進める。
+ *
+ * 指定した年より先へは進めない。
+ */
+export function advanceSettledYears(
+  fees: BulkInvoiceBillableFee[],
+  billingsByPlot: Map<string, MgmtBillingWithPaid[]>,
+  year: number
+): BulkInvoiceBillableFee[] {
+  return fees.map((fee) => {
+    const settled = (billingsByPlot.get(fee.contractPlotId) ?? []).filter(
+      (b) => b.paid || fee.billingYears === 1
+    );
+    let targetYear = fee.targetYear;
+    while (
+      targetYear + fee.billingYears <= year &&
+      existingBillingCoverage(settled, targetYear) === 'covered'
+    ) {
+      targetYear += fee.billingYears;
+    }
+    if (targetYear === fee.targetYear) return fee;
+
+    return {
+      ...fee,
+      targetYear,
+      nextNoticeDate: formatNextNoticeDate(targetYear + fee.billingYears, fee.billingMonth),
+      overdue: targetYear < year,
+    };
+  });
 }
 
 /**

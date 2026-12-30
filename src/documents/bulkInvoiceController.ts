@@ -1,14 +1,16 @@
 /**
  * 請求書（護持費のお知らせ）の一括印刷コントローラー
  *
- * 年払い以外（十年一回・五年一回）の契約者へ、請求年が来た年に請求書をまとめて送る。
+ * 請求年が来た契約者へ、請求書をまとめて送る。既定は十年一回・五年一回で、
+ * 毎年払いは billingYears=1 を指定した時に対象にする。
  * 3月の繁忙期に数百通を用意する運用のため、
  *
  * - まず対象一覧をプレビューして件数・金額・請求漏れを確認できる
  * - 印刷は全件を 1 ファイルの PDF に連結して返す（そのまま連続印刷できる）
  *
- * 対象判定は副作用を持たず、DB は一切更新しない。請求（Billing）レコードの
- * 起票や最終請求月の更新は別の業務操作として扱う。
+ * 印刷すると、一人ひとりの書類履歴に請求書が残る。請求（Billing）の起票と最終請求月の
+ * 更新は行わない（試し刷りで請求が増えるのを防ぐ）。それらは「請求として記録する」
+ * （recordBulkInvoice）を押した時だけ行う。
  */
 
 import { Request, Response } from 'express';
@@ -28,15 +30,22 @@ import {
 } from '../validations/documentValidation';
 import { generateBulkInvoicePdf } from './documentService';
 import {
+  advanceSettledYears,
   attachContractDetails,
   selectBillableFees,
   excludePrepaidFees,
   type BulkInvoiceContractDetail,
   type BulkInvoiceFeeRow,
+  type MgmtBillingWithPaid,
   type SelectBulkInvoiceTargetsOptions,
 } from './bulkInvoiceLogic';
-import { type ExistingMgmtBilling } from '../billings/managementFeeBillingService';
+import { recordBulkInvoiceBillings, saveBulkInvoiceDocuments } from './bulkInvoiceRecordService';
 import { BillingCategory, BillingRecordStatus } from '@prisma/client';
+
+/** 「請求として記録する」は、画面で選んだ人を必ず名指しで受け取る */
+const recordBulkInvoiceRequestSchema = generateBulkInvoiceRequestSchema.required({
+  contractPlotIds: true,
+});
 
 /**
  * 1 回の印刷で扱う上限。3月の全対象でも 300 件弱のため、これを超える指定は
@@ -137,7 +146,7 @@ async function fetchContractDetails(
 }
 
 /**
- * 対象候補の区画について、入金済みの管理料請求（年の判定に必要な列だけ）を引く。
+ * 対象候補の区画について、管理料請求（年の判定に必要な列だけ）を引く。
  *
  * 前受金で起票した請求は入金済み（status: paid）なので、対象年がそれで既に
  * カバーされている区画は請求書を送らない。未入金の請求まで含めると、窓口で
@@ -147,9 +156,9 @@ async function fetchContractDetails(
  * 全契約分ではなく絞り込み後の百数十件だけを対象にするので、
  * プレビューの応答時間への影響はほぼない。
  */
-async function fetchPaidBillings(
+async function fetchMgmtBillings(
   contractPlotIds: string[]
-): Promise<Map<string, ExistingMgmtBilling[]>> {
+): Promise<Map<string, MgmtBillingWithPaid[]>> {
   if (contractPlotIds.length === 0) return new Map();
 
   const billings = await prisma.billing.findMany({
@@ -157,15 +166,18 @@ async function fetchPaidBillings(
       contract_plot_id: { in: contractPlotIds },
       deleted_at: null,
       category: BillingCategory.management_fee,
-      status: BillingRecordStatus.paid,
     },
-    select: { contract_plot_id: true, use_start_year: true, use_end_year: true },
+    select: { contract_plot_id: true, use_start_year: true, use_end_year: true, status: true },
   });
 
-  const map = new Map<string, ExistingMgmtBilling[]>();
+  const map = new Map<string, MgmtBillingWithPaid[]>();
   for (const b of billings) {
     const list = map.get(b.contract_plot_id) ?? [];
-    list.push({ use_start_year: b.use_start_year, use_end_year: b.use_end_year });
+    list.push({
+      use_start_year: b.use_start_year,
+      use_end_year: b.use_end_year,
+      paid: b.status === BillingRecordStatus.paid,
+    });
     map.set(b.contract_plot_id, list);
   }
   return map;
@@ -173,12 +185,17 @@ async function fetchPaidBillings(
 
 /** 一括印刷の対象一覧を組み立てる */
 async function loadTargets(options: SelectBulkInvoiceTargetsOptions): Promise<BulkInvoiceTarget[]> {
-  const candidates = selectBillableFees(await fetchFeeRows(), options);
-  // 前受済みの年は請求書を送らない（#6）。最終請求月だけでは前受を判定できない
-  const fees = excludePrepaidFees(
-    candidates,
-    await fetchPaidBillings(candidates.map((f) => f.contractPlotId))
+  // 請求漏れかどうかは、済んでいる年を進めた後でないと決まらない。いったん全部拾う
+  const candidates = selectBillableFees(await fetchFeeRows(), { ...options, includeOverdue: true });
+  const billings = await fetchMgmtBillings(candidates.map((f) => f.contractPlotId));
+  const due = advanceSettledYears(candidates, billings, options.year).filter(
+    (f) => options.includeOverdue || !f.overdue
   );
+  // 前受済みの年は請求書を送らない（#6）。最終請求月だけでは前受を判定できない
+  const paidBillings = new Map(
+    [...billings].map(([plotId, list]) => [plotId, list.filter((b) => b.paid)])
+  );
+  const fees = excludePrepaidFees(due, paidBillings);
   const details = await fetchContractDetails(fees.map((f) => f.contractPlotId));
   return attachContractDetails(fees, details);
 }
@@ -240,7 +257,7 @@ function toInvoiceTemplateData(target: BulkInvoiceTarget): InvoiceTemplateData {
 
 /**
  * POST /api/v1/documents/bulk-invoice/generate
- * 対象の請求書を 1 ファイルの PDF に連結して返す
+ * 対象の請求書を 1 ファイルの PDF に連結して返し、一人ひとりの書類履歴に残す
  */
 export const generateBulkInvoice = async (req: Request, res: Response): Promise<void> => {
   const logger = getRequestLogger();
@@ -294,6 +311,8 @@ export const generateBulkInvoice = async (req: Request, res: Response): Promise<
     return;
   }
 
+  const savedCount = await saveBulkInvoiceDocuments(targets, toInvoiceTemplateData, req);
+
   const month = String(query.month ?? BULK_INVOICE_DEFAULT_MONTH).padStart(2, '0');
 
   res.status(200).json({
@@ -304,6 +323,41 @@ export const generateBulkInvoice = async (req: Request, res: Response): Promise<
       fileName: `護持費のお知らせ_${query.year}${month}_${targets.length}件.pdf`,
       fileSize: pdfResult.buffer.length,
       count: targets.length,
+      savedCount,
     },
+  });
+};
+
+/**
+ * POST /api/v1/documents/bulk-invoice/record
+ * 選んだ人の請求データを作り、最終請求月を進める（「請求として記録する」）
+ */
+export const recordBulkInvoice = async (req: Request, res: Response): Promise<void> => {
+  const parsed = recordBulkInvoiceRequestSchema.safeParse(req.body);
+  if (!parsed.success) {
+    validationError(res, parsed.error);
+    return;
+  }
+
+  const requestedIds = new Set(parsed.data.contractPlotIds);
+  if (requestedIds.size > MAX_BULK_INVOICE_COUNT) {
+    res.status(400).json({
+      success: false,
+      error: {
+        code: 'TOO_MANY_TARGETS',
+        message: `一度に記録できるのは ${MAX_BULK_INVOICE_COUNT} 件までです（${requestedIds.size} 件）`,
+      },
+    });
+    return;
+  }
+
+  const targets = (await loadTargets(toSelectOptions(parsed.data))).filter((t) =>
+    requestedIds.has(t.contractPlotId)
+  );
+  const result = await recordBulkInvoiceBillings(targets, req);
+
+  res.status(200).json({
+    success: true,
+    data: { ...result, skipped: result.skipped + (requestedIds.size - targets.length) },
   });
 };
