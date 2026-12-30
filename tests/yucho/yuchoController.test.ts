@@ -126,6 +126,57 @@ describe('yuchoController', () => {
       expect(payload.data.summary.excludedNoAccountCount).toBe(0);
     });
 
+    describe('一括請求を記録して最終請求月が今年に進んだ人', () => {
+      const fee = (over: Record<string, unknown> = {}) => ({
+        id: 'fee-1',
+        contract_plot_id: 'cp-1',
+        billing_month: '3',
+        billing_years: '10',
+        last_billing_month: '202703',
+        management_fee: '82800',
+        contractPlot: buildContractPlot(),
+        ...over,
+      });
+      const billing = (over: Record<string, unknown> = {}) => ({
+        contract_plot_id: 'cp-1',
+        use_start_year: 2027,
+        use_end_year: 2036,
+        amount: 82800,
+        paid_amount: 0,
+        ...over,
+      });
+      const fetchItems = async (status: string) => {
+        const req = buildRequest({ year: '2027', month: '3', status });
+        await getYuchoBilling(req as Request, res as Response, next);
+        return (res.json as jest.Mock).mock.calls[0][0].data.items;
+      };
+
+      it('まだ払っていなければ、引き落としの一覧に残る', async () => {
+        mockPrisma.managementFee.findMany.mockResolvedValue([fee()]);
+        mockPrisma.billing.findMany.mockResolvedValue([billing()]);
+        expect(await fetchItems('unbilled')).toHaveLength(1);
+      });
+
+      it('払い終わっていれば、引き落としには出ず入金済みに出る', async () => {
+        mockPrisma.managementFee.findMany.mockResolvedValue([fee()]);
+        mockPrisma.billing.findMany.mockResolvedValue([billing({ paid_amount: 82800 })]);
+        expect(await fetchItems('unbilled')).toHaveLength(0);
+        (res.json as jest.Mock).mockClear();
+        expect(await fetchItems('paid')).toHaveLength(1);
+      });
+
+      it('請求データが無ければ、これまでどおり出さない', async () => {
+        mockPrisma.managementFee.findMany.mockResolvedValue([fee()]);
+        expect(await fetchItems('unbilled')).toHaveLength(0);
+      });
+
+      it('永代の人は、請求データがあっても出さない', async () => {
+        mockPrisma.managementFee.findMany.mockResolvedValue([fee({ billing_years: '0' })]);
+        mockPrisma.billing.findMany.mockResolvedValue([billing()]);
+        expect(await fetchItems('unbilled')).toHaveLength(0);
+      });
+    });
+
     it('口座未登録の請求は exportable から除外され excludedNoAccountCount に計上される (#172)', async () => {
       // 口座あり（出力対象）
       mockPrisma.managementFee.findMany.mockResolvedValue([

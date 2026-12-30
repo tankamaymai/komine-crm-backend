@@ -18,6 +18,8 @@
  *   ログに出す（前納の次回請求年判定は業務確認が必要なため、既定では自動起票しない）。
  *   includePrepaid=true で対象に含められる。
  *
+ * 永代: 一度だけ払う人（請求区分 PERPETUAL、または請求年数 0）には毎年の請求を作らない。
+ *
  * 使用料(usage_fee)は契約時一括のため本バッチの対象外。
  */
 import { PrismaClient, ContractStatus, BillingCategory } from '@prisma/client';
@@ -47,6 +49,8 @@ export interface GenerateManagementBillingResult {
   created: number;
   skippedExisting: number;
   skippedPrepaid: number;
+  /** 永代（一度だけ払う人）のため見送った区画数 */
+  skippedPerpetual: number;
   skippedNoAmount: number;
   skippedNoCustomer: number;
   /** 請求月が指定月と違うため見送った区画数 */
@@ -116,6 +120,14 @@ export function parseBillingYears(raw: string | null | undefined): number {
   return Number.isFinite(n) && n > 0 ? n : 1;
 }
 
+/** 永代（一度だけ払う人）か。毎年の請求を作ってはいけない */
+export function isPerpetualFee(fee: {
+  billing_type?: string | null;
+  billing_years: string | null;
+}): boolean {
+  return fee.billing_type === 'PERPETUAL' || /^0+$/.test((fee.billing_years ?? '').trim());
+}
+
 export async function generateManagementFeeBillings(
   prisma: PrismaClient,
   opts: GenerateManagementBillingOptions
@@ -127,6 +139,7 @@ export async function generateManagementFeeBillings(
     created: 0,
     skippedExisting: 0,
     skippedPrepaid: 0,
+    skippedPerpetual: 0,
     skippedNoAmount: 0,
     skippedNoCustomer: 0,
     skippedOtherMonth: 0,
@@ -157,7 +170,12 @@ export async function generateManagementFeeBillings(
     select: {
       id: true,
       managementFee: {
-        select: { management_fee: true, billing_month: true, billing_years: true },
+        select: {
+          management_fee: true,
+          billing_month: true,
+          billing_years: true,
+          billing_type: true,
+        },
       },
       saleContractRoles: {
         where: { deleted_at: null, role: { in: ['contractor', 'applicant'] } },
@@ -179,6 +197,11 @@ export async function generateManagementFeeBillings(
     result.scanned++;
     const mf = c.managementFee;
     if (!mf) continue;
+
+    if (isPerpetualFee(mf)) {
+      result.skippedPerpetual++;
+      continue;
+    }
 
     const amount = parseFeeAmount(mf.management_fee);
     if (amount == null) {

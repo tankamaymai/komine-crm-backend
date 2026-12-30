@@ -1,6 +1,6 @@
 /**
  * 選んだ年・月の管理料請求をまとめて作る。
- * すでにその年の請求がある人、5年・10年まとめて払う人は作らない。
+ * すでにその年の請求がある人、5年・10年まとめて払う人、永代の人は作らない。
  */
 
 import { Request, Response, NextFunction } from 'express';
@@ -36,6 +36,7 @@ export const generateManagementFeeBilling = async (
         created: result.created,
         skippedExisting: result.skippedExisting,
         skippedPrepaid: result.skippedPrepaid,
+        skippedPerpetual: result.skippedPerpetual,
         skippedNoAmount: result.skippedNoAmount,
         skippedNoCustomer: result.skippedNoCustomer,
         needsReview: result.needsReview,
