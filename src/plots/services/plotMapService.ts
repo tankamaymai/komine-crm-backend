@@ -30,6 +30,61 @@ function contractorName(roles: Array<{ customer: { name: string } | null }>): st
   return roles[0]?.customer?.name ?? null;
 }
 
+interface OverlayContract {
+  contract_status: string;
+  reservation_date: Date | null;
+}
+
+/** 区画の状態を決めている契約。空きなら null */
+function overlayContract<T extends OverlayContract>(
+  contracts: T[]
+): { status: 'contracted' | 'reserved'; contract: T } | null {
+  const active = contracts.find((contract) => contract.contract_status === 'active');
+  if (active) return { status: 'contracted', contract: active };
+  const reserved = contracts.find(
+    (contract) => contract.reservation_date != null && contract.contract_status !== 'terminated'
+  );
+  return reserved ? { status: 'reserved', contract: reserved } : null;
+}
+
+export function overlayStatusOf(contracts: OverlayContract[]): PlotMapOverlayItem['overlayStatus'] {
+  return overlayContract(contracts)?.status ?? 'vacant';
+}
+
+/** 区画に契約・予約・契約者名を重ねるために読む項目 */
+export const OVERLAY_PLOT_INCLUDE = {
+  contractPlots: {
+    where: { deleted_at: null },
+    select: {
+      id: true,
+      contract_status: true,
+      reservation_date: true,
+      contract_area_sqm: true,
+      saleContractRoles: {
+        where: { deleted_at: null, role: 'contractor' },
+        select: { customer: { select: { name: true } } },
+      },
+    },
+  },
+} satisfies Prisma.PhysicalPlotInclude;
+
+type OverlayPlot = Prisma.PhysicalPlotGetPayload<{ include: typeof OVERLAY_PLOT_INCLUDE }>;
+
+export function toOverlayItem(plot: OverlayPlot): PlotMapOverlayItem {
+  const current = overlayContract(plot.contractPlots);
+  return {
+    id: plot.id,
+    plotNumber: plot.plot_number,
+    displayNumber: plot.display_number,
+    areaName: plot.area_name,
+    areaSqm: Number(plot.area_sqm),
+    overlayStatus: current?.status ?? 'vacant',
+    contractorName: current ? contractorName(current.contract.saleContractRoles) : null,
+    reservationDate: current ? toIsoDate(current.contract.reservation_date) : null,
+    contractPlotId: current?.contract.id ?? null,
+  };
+}
+
 export async function getPlotMapOverlays(
   prisma: DbClient,
   options: { mapId: PlotMapId }
@@ -47,70 +102,8 @@ export async function getPlotMapOverlays(
         })),
       ],
     },
-    include: {
-      contractPlots: {
-        where: { deleted_at: null },
-        select: {
-          id: true,
-          contract_status: true,
-          reservation_date: true,
-          contract_area_sqm: true,
-          saleContractRoles: {
-            where: { deleted_at: null, role: 'contractor' },
-            select: { customer: { select: { name: true } } },
-          },
-        },
-      },
-    },
+    include: OVERLAY_PLOT_INCLUDE,
   });
 
-  return plots.map((plot) => {
-    const active = plot.contractPlots.find((contract) => contract.contract_status === 'active');
-    const reserved = plot.contractPlots.find(
-      (contract) =>
-        contract.reservation_date != null &&
-        contract.contract_status !== 'active' &&
-        contract.contract_status !== 'terminated'
-    );
-
-    if (active) {
-      return {
-        id: plot.id,
-        plotNumber: plot.plot_number,
-        displayNumber: plot.display_number,
-        areaName: plot.area_name,
-        areaSqm: Number(plot.area_sqm),
-        overlayStatus: 'contracted',
-        contractorName: contractorName(active.saleContractRoles),
-        reservationDate: toIsoDate(active.reservation_date),
-        contractPlotId: active.id,
-      };
-    }
-
-    if (reserved) {
-      return {
-        id: plot.id,
-        plotNumber: plot.plot_number,
-        displayNumber: plot.display_number,
-        areaName: plot.area_name,
-        areaSqm: Number(plot.area_sqm),
-        overlayStatus: 'reserved',
-        contractorName: contractorName(reserved.saleContractRoles),
-        reservationDate: toIsoDate(reserved.reservation_date),
-        contractPlotId: reserved.id,
-      };
-    }
-
-    return {
-      id: plot.id,
-      plotNumber: plot.plot_number,
-      displayNumber: plot.display_number,
-      areaName: plot.area_name,
-      areaSqm: Number(plot.area_sqm),
-      overlayStatus: 'vacant',
-      contractorName: null,
-      reservationDate: null,
-      contractPlotId: null,
-    };
-  });
+  return plots.map(toOverlayItem);
 }

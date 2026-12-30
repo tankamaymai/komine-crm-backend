@@ -13,6 +13,7 @@ import { Prisma } from '@prisma/client';
 
 import prisma from '../../db/prisma';
 import { buildPlotNumbersInRange, splitByExisting } from '../services/bulkPhysicalPlotService';
+import { relinkCemeteryMapSafely } from '../services/cemeteryMapLinkService';
 import type { CreatePhysicalPlotsBulkInput } from '../../validations/plotValidation';
 
 export const createPhysicalPlotsBulk = async (
@@ -58,6 +59,7 @@ export const createPhysicalPlotsBulk = async (
         // 何をスキップしたかは事前照会の結果で報告するため、ここでは黙って落とす。
         skipDuplicates: true,
       });
+      await relinkCemeteryMapSafely(prisma);
     }
 
     // createMany は作成レコードを返さないため、登録された行を読み直して返す

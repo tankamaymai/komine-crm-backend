@@ -26,6 +26,11 @@ jest.mock('@prisma/client', () => ({
   },
 }));
 
+jest.mock('../../src/plots/services/cemeteryMapLinkService', () => ({
+  relinkCemeteryMapSafely: jest.fn(),
+}));
+
+import { relinkCemeteryMapSafely } from '../../src/plots/services/cemeteryMapLinkService';
 import { createPhysicalPlotsBulk } from '../../src/plots/controllers/createPhysicalPlotsBulk';
 
 /** created の読み直し用に返す行 */
@@ -70,6 +75,7 @@ describe('createPhysicalPlotsBulk', () => {
     expect(mockNext).not.toHaveBeenCalled();
     expect(responseStatus).toHaveBeenCalledWith(201);
     const body = responseJson.mock.calls[0][0];
+    expect(relinkCemeteryMapSafely).toHaveBeenCalledTimes(1);
     expect(body.data.createdCount).toBe(2);
     expect(body.data.skippedCount).toBe(0);
     expect(body.data.created.map((c: { plotNumber: string }) => c.plotNumber)).toEqual([
@@ -132,6 +138,7 @@ describe('createPhysicalPlotsBulk', () => {
     await createPhysicalPlotsBulk(mockRequest as Request, mockResponse as Response, mockNext);
 
     expect(mockPrisma.physicalPlot.createMany).not.toHaveBeenCalled();
+    expect(relinkCemeteryMapSafely).not.toHaveBeenCalled();
     const body = responseJson.mock.calls[0][0];
     expect(body.data.createdCount).toBe(0);
     expect(body.data.skippedCount).toBe(2);

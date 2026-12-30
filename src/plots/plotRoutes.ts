@@ -23,6 +23,9 @@ import {
   getContractorPlots,
   getPlotMap,
   putPlotMapPositions,
+  getCemeteryMap,
+  getCemeteryMapStatus,
+  getCemeteryMapFrame,
   getInventoryMonthlyReport,
   getInventoryVacantLedger,
   getInventorySalesLedger,
@@ -56,6 +59,7 @@ import {
   inventorySalesLedgerQuerySchema,
 } from '../validations/inventoryValidation';
 import { plotMapQuerySchema, plotMapPositionsBodySchema } from '../validations/plotMapValidation';
+import { cemeteryMapFrameParamsSchema } from '../validations/cemeteryMapValidation';
 
 const router = Router();
 
@@ -159,6 +163,27 @@ router.put(
   requirePermission(['viewer', 'operator', 'manager', 'admin']),
   validate({ body: plotMapPositionsBodySchema }),
   withLogging('Plots', 'putPlotMapPositions', putPlotMapPositions)
+);
+
+// 霊園の地図（土台と枠 / 枠ごとの今の状態 / 1つの枠の詳しい内容）
+router.get(
+  '/inventory/cemetery-map',
+  authenticate,
+  requirePermission(['viewer', 'operator', 'manager', 'admin']),
+  withLogging('Plots', 'getCemeteryMap', getCemeteryMap)
+);
+router.get(
+  '/inventory/cemetery-map/status',
+  authenticate,
+  requirePermission(['viewer', 'operator', 'manager', 'admin']),
+  withLogging('Plots', 'getCemeteryMapStatus', getCemeteryMapStatus)
+);
+router.get(
+  '/inventory/cemetery-map/frames/:frameId',
+  authenticate,
+  requirePermission(['viewer', 'operator', 'manager', 'admin']),
+  validate({ params: cemeteryMapFrameParamsSchema }),
+  withLogging('Plots', 'getCemeteryMapFrame', getCemeteryMapFrame)
 );
 
 // 空き区画一覧取得（議事録 2026-07-21 §6: 区画指定を手入力不可の選択式にする）

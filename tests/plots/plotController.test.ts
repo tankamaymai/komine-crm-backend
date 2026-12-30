@@ -168,6 +168,10 @@ jest.mock('../../src/plots/utils', () => {
 });
 
 // 履歴サービスのモック化
+jest.mock('../../src/plots/services/cemeteryMapLinkService', () => ({
+  relinkCemeteryMapSafely: jest.fn(),
+}));
+
 jest.mock('../../src/plots/services/historyService', () => ({
   recordContractPlotCreated: jest.fn(),
   recordCustomerCreated: jest.fn(),
@@ -194,6 +198,7 @@ import {
   recordContractPlotUpdated,
   recordEntityDeleted,
 } from '../../src/plots/services/historyService';
+import { relinkCemeteryMapSafely } from '../../src/plots/services/cemeteryMapLinkService';
 import {
   validateContractArea,
   updatePhysicalPlotStatus,
@@ -1139,6 +1144,8 @@ describe('Plot Controller (ContractPlot Model)', () => {
       expect(mockPrisma.$transaction).toHaveBeenCalled();
       expect(validateContractArea).toHaveBeenCalled();
       expect(updatePhysicalPlotStatus).toHaveBeenCalled();
+      // 新しい区画を作ったので、霊園の地図の枠と結び直す
+      expect(relinkCemeteryMapSafely).toHaveBeenCalledTimes(1);
       expect(responseStatus).toHaveBeenCalledWith(201);
       expect(responseJson).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -1202,6 +1209,7 @@ describe('Plot Controller (ContractPlot Model)', () => {
 
       expect(mockPrisma.physicalPlot.findUnique).toHaveBeenCalled();
       expect(mockPrisma.physicalPlot.create).not.toHaveBeenCalled();
+      expect(relinkCemeteryMapSafely).not.toHaveBeenCalled();
       expect(responseStatus).toHaveBeenCalledWith(201);
     });
 
@@ -1672,6 +1680,39 @@ describe('Plot Controller (ContractPlot Model)', () => {
         expect.anything(),
         '名義変更'
       );
+    });
+
+    it.each([
+      ['区画番号', { plotNumber: 'A-2', areaName: '第1期' }, { plot_number: 'A-2' }, 1],
+      ['区の名前', { plotNumber: 'A-1', areaName: '第2期' }, { area_name: '第2期' }, 1],
+      ['メモだけ（番号も区も同じ）', { plotNumber: 'A-1', areaName: '第1期', notes: 'x' }, {}, 0],
+    ])('%sを変えて保存した時の、霊園の地図の結び直し', async (_name, input, changed, times) => {
+      const physicalPlot = {
+        id: 'pp1',
+        plot_number: 'A-1',
+        area_name: '第1期',
+        area_sqm: new Prisma.Decimal(3.6),
+        status: 'available',
+        notes: null,
+      };
+      mockPrisma.contractPlot.findUnique.mockResolvedValue({
+        id: 'cp1',
+        physical_plot_id: 'pp1',
+        contract_area_sqm: new Prisma.Decimal(3.6),
+        physicalPlot,
+        saleContractRoles: [],
+        usageFee: null,
+        managementFee: null,
+      });
+      mockPrisma.contractPlot.findMany.mockResolvedValue([]);
+      mockPrisma.physicalPlot.update.mockResolvedValue({ ...physicalPlot, ...changed });
+      mockRequest.params = { id: 'cp1' };
+      mockRequest.body = { physicalPlot: input };
+
+      await updatePlot(mockRequest as Request, mockResponse as Response, mockNext);
+
+      expect(mockNext).not.toHaveBeenCalled();
+      expect(relinkCemeteryMapSafely).toHaveBeenCalledTimes(times);
     });
 
     it('should create applicant Customer + role when applicant provided and no existing applicant', async () => {

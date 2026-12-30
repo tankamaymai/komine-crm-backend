@@ -72,6 +72,9 @@ jest.mock('../../src/plots/controllers', () => ({
   getPlotMap: jest.fn((req, res) =>
     res.status(200).json({ success: true, data: { mapId: '2-1', plots: [] } })
   ),
+  getCemeteryMap: jest.fn((req, res) => res.status(200).json({ success: true, data: {} })),
+  getCemeteryMapStatus: jest.fn((req, res) => res.status(200).json({ success: true, data: {} })),
+  getCemeteryMapFrame: jest.fn((req, res) => res.status(200).json({ success: true, data: {} })),
   // 空き区画（物理区画のみ）先行登録（システム確認 項目⑦）。
   // 一括登録が単発側へ吸われていないことを検証するために必要
   createPhysicalPlot: jest.fn((req, res) => res.status(201).json({ success: true, data: {} })),
@@ -100,6 +103,9 @@ import {
   getPlotInventory,
   getVacantPlots,
   getPlotMap,
+  getCemeteryMap,
+  getCemeteryMapStatus,
+  getCemeteryMapFrame,
   createPhysicalPlot,
   createPhysicalPlotsBulk,
 } from '../../src/plots/controllers';
@@ -150,6 +156,20 @@ describe('Plot Routes', () => {
     it('should not fall through to getPlotById', async () => {
       await request(app).get('/api/v1/plots/inventory/map?mapId=2-1');
 
+      expect(getPlotById).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('GET /api/v1/plots/inventory/cemetery-map', () => {
+    it.each([
+      ['', () => getCemeteryMap],
+      ['/status', () => getCemeteryMapStatus],
+      ['/frames/6f1f7a52-6f0e-4b0e-9d0e-0f6a5b1c2d3e', () => getCemeteryMapFrame],
+    ])('%s を霊園の地図の窓口へ渡す', async (path, controller) => {
+      const response = await request(app).get(`/api/v1/plots/inventory/cemetery-map${path}`);
+
+      expect(response.status).toBe(200);
+      expect(controller()).toHaveBeenCalledTimes(1);
       expect(getPlotById).not.toHaveBeenCalled();
     });
   });

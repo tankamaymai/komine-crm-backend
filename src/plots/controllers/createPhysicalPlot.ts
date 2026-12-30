@@ -13,6 +13,7 @@ import { Request, Response, NextFunction } from 'express';
 import { Prisma } from '@prisma/client';
 import prisma from '../../db/prisma';
 import { ConflictError } from '../../middleware/errorHandler';
+import { relinkCemeteryMapSafely } from '../services/cemeteryMapLinkService';
 
 interface CreatePhysicalPlotInput {
   plotNumber: string;
@@ -46,6 +47,8 @@ export const createPhysicalPlot = async (req: Request, res: Response, next: Next
         notes: input.notes || null,
       },
     });
+
+    await relinkCemeteryMapSafely(prisma);
 
     res.status(201).json({
       success: true,
