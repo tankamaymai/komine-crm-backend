@@ -26,6 +26,8 @@ import {
   getCemeteryMap,
   getCemeteryMapStatus,
   getCemeteryMapFrame,
+  searchCemeteryMap,
+  locateCemeteryMap,
   getInventoryMonthlyReport,
   getInventoryVacantLedger,
   getInventorySalesLedger,
@@ -59,7 +61,11 @@ import {
   inventorySalesLedgerQuerySchema,
 } from '../validations/inventoryValidation';
 import { plotMapQuerySchema, plotMapPositionsBodySchema } from '../validations/plotMapValidation';
-import { cemeteryMapFrameParamsSchema } from '../validations/cemeteryMapValidation';
+import {
+  cemeteryMapFrameParamsSchema,
+  cemeteryMapLocateQuerySchema,
+  cemeteryMapSearchQuerySchema,
+} from '../validations/cemeteryMapValidation';
 
 const router = Router();
 
@@ -165,7 +171,7 @@ router.put(
   withLogging('Plots', 'putPlotMapPositions', putPlotMapPositions)
 );
 
-// 霊園の地図（土台と枠 / 枠ごとの今の状態 / 1つの枠の詳しい内容）
+// 霊園の地図（土台と枠 / 枠ごとの今の状態 / 1つの枠の詳しい内容 / お墓を探す / お墓の場所）
 router.get(
   '/inventory/cemetery-map',
   authenticate,
@@ -184,6 +190,20 @@ router.get(
   requirePermission(['viewer', 'operator', 'manager', 'admin']),
   validate({ params: cemeteryMapFrameParamsSchema }),
   withLogging('Plots', 'getCemeteryMapFrame', getCemeteryMapFrame)
+);
+router.get(
+  '/inventory/cemetery-map/search',
+  authenticate,
+  requirePermission(['viewer', 'operator', 'manager', 'admin']),
+  validate({ query: cemeteryMapSearchQuerySchema }),
+  withLogging('Plots', 'searchCemeteryMap', searchCemeteryMap)
+);
+router.get(
+  '/inventory/cemetery-map/locate',
+  authenticate,
+  requirePermission(['viewer', 'operator', 'manager', 'admin']),
+  validate({ query: cemeteryMapLocateQuerySchema }),
+  withLogging('Plots', 'locateCemeteryMap', locateCemeteryMap)
 );
 
 // 空き区画一覧取得（議事録 2026-07-21 §6: 区画指定を手入力不可の選択式にする）

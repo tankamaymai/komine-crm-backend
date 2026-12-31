@@ -94,3 +94,16 @@ export type CemeteryMapFile = z.infer<typeof cemeteryMapFileSchema>;
 export const cemeteryMapFrameParamsSchema = z.object({
   frameId: z.uuid('枠の指定が正しくありません'),
 });
+
+export const cemeteryMapSearchQuerySchema = z.object({
+  q: z
+    .string('探す言葉を入れてください')
+    .trim()
+    .min(1, '探す言葉を入れてください')
+    .max(100, '探す言葉は100文字までです'),
+  page: z.coerce.number().int().min(1).default(1),
+});
+
+export const cemeteryMapLocateQuerySchema = z.object({
+  contractPlotId: z.uuid('契約の指定が正しくありません'),
+});
