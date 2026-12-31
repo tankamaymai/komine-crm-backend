@@ -14,6 +14,7 @@ import {
   resolvePeriod,
 } from '../services/inventoryService';
 import { compareLedgerOrder } from '../services/plotListOrder';
+import { plotSearchConditions } from '../services/plotSearchCondition';
 import { resolveBaseName, resolveHandlerName } from '../legacyGraveLabels';
 
 interface PlotSearchQuery {
@@ -136,44 +137,7 @@ export const getPlots = async (req: Request, res: Response, next: NextFunction) 
 
     // フリーテキスト検索（区画番号、顧客名、顧客名カナ、電話番号、住所）
     if (search) {
-      whereCondition.OR = [
-        {
-          physicalPlot: {
-            plot_number: { contains: search, mode: 'insensitive' },
-          },
-        },
-        {
-          physicalPlot: {
-            display_number: { contains: search, mode: 'insensitive' },
-          },
-        },
-        {
-          saleContractRoles: {
-            some: {
-              deleted_at: null,
-              customer: {
-                OR: [
-                  { name: { contains: search, mode: 'insensitive' } },
-                  { name_kana: { contains: search, mode: 'insensitive' } },
-                  { phone_number: { contains: search } },
-                  { address: { contains: search, mode: 'insensitive' } },
-                ],
-              },
-            },
-          },
-        },
-        {
-          buriedPersons: {
-            some: {
-              deleted_at: null,
-              OR: [
-                { name: { contains: search, mode: 'insensitive' } },
-                { name_kana: { contains: search, mode: 'insensitive' } },
-              ],
-            },
-          },
-        },
-      ];
+      whereCondition.OR = plotSearchConditions(search);
     }
 
     // ステータスフィルター
