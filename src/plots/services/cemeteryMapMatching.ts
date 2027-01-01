@@ -176,26 +176,45 @@ function locateSection(
   return plain.length === 1 && only ? { section: only, label } : null;
 }
 
+/** 「A-80」のように番号の頭に区の名前が付いている時の、区の中での番号 */
+function innerParts(areaName: string, label: string): string[] {
+  const head = `${normalizeArea(areaName)}-`;
+  const text = normalize(label);
+  return text.startsWith(head) ? labelParts(text.slice(head.length)) : [];
+}
+
+/** 台帳の区名が、地図のこの区にあたるか */
+export const isAreaOf = (section: MapSection, areaName: string): boolean =>
+  section.areas.some((area) => normalizeArea(area) === normalizeArea(areaName));
+
+function groupSectionsByArea(sections: MapSection[]): Map<string, MapSection[]> {
+  const groups = new Map<string, MapSection[]>();
+  for (const section of sections) {
+    for (const area of section.areas) {
+      const key = normalizeArea(area);
+      groups.set(key, [...(groups.get(key) ?? []), section]);
+    }
+  }
+  return groups;
+}
+
+function groupFramesBySection(frames: MatchFrame[]): Map<string, MatchFrame[]> {
+  const groups = new Map<string, MatchFrame[]>();
+  for (const frame of frames) {
+    const group = groups.get(frame.sectionKey);
+    if (group) group.push(frame);
+    else groups.set(frame.sectionKey, [frame]);
+  }
+  return groups;
+}
+
 export function matchPlotsToFrames(
   sections: MapSection[],
   frames: MatchFrame[],
   plots: MatchPlot[]
 ): { links: FramePlotLink[]; unplacedPlotIds: string[] } {
-  const sectionsByArea = new Map<string, MapSection[]>();
-  for (const section of sections) {
-    for (const area of section.areas) {
-      const key = normalizeArea(area);
-      sectionsByArea.set(key, [...(sectionsByArea.get(key) ?? []), section]);
-    }
-  }
-
-  const framesBySection = new Map<string, MatchFrame[]>();
-  for (const frame of frames) {
-    framesBySection.set(frame.sectionKey, [
-      ...(framesBySection.get(frame.sectionKey) ?? []),
-      frame,
-    ]);
-  }
+  const sectionsByArea = groupSectionsByArea(sections);
+  const framesBySection = groupFramesBySection(frames);
   const plotsBySection = new Map<string, Array<{ plot: MatchPlot; label: string | null }>>();
   for (const plot of plots) {
     const located = locateSection(sectionsByArea, plot);
@@ -232,10 +251,7 @@ export function matchPlotsToFrames(
       const free = !plot.staffLinked;
       const parts = labelParts(label);
       if (!isKnown(parts)) {
-        // 「A-80」のように、番号の頭に区の名前が付いている書き方
-        const head = `${normalizeArea(plot.areaName)}-`;
-        const text = normalize(label);
-        const inner = text.startsWith(head) ? labelParts(text.slice(head.length)) : [];
+        const inner = innerParts(plot.areaName, label);
         if (isKnown(inner)) return [{ id: plot.id, parts: inner, free }];
       }
       return parts.length > 0 ? [{ id: plot.id, parts, free }] : [];
@@ -250,4 +266,59 @@ export function matchPlotsToFrames(
       .filter((plot) => !plot.staffLinked && !placed.has(plot.id))
       .map((plot) => plot.id),
   };
+}
+
+const MAX_CANDIDATES = 6;
+/** 「25-1/2」のように分けた番号の、分ける前の番号 */
+const wholeOf = (part: string): string => part.replace(/-\d+\/\d+$/, '');
+
+/** 番号の近さ。0 同じ / 1 一部が同じ / 2 分ける前の番号が同じ / null 近くない */
+function closeness(frameParts: string[], plotParts: string[]): number | null {
+  if (frameParts.length === 0 || plotParts.length === 0) return null;
+  if (keyOf(frameParts) === keyOf(plotParts)) return 0;
+  if (plotParts.some((part) => frameParts.includes(part))) return 1;
+  const wholes = new Set(frameParts.map(wholeOf));
+  return plotParts.some((part) => wholes.has(wholeOf(part))) ? 2 : null;
+}
+
+export interface PlotCandidates {
+  /** 地図の区。一つに決まらない時は null */
+  sectionKey: string | null;
+  frameIds: string[];
+}
+
+/** 自動では結べない区画について、職員に見せる候補の枠を近い順に選ぶ */
+export function findCandidates(
+  sections: MapSection[],
+  frames: MatchFrame[],
+  plots: MatchPlot[]
+): Map<string, PlotCandidates> {
+  const sectionsByArea = groupSectionsByArea(sections);
+  const framesBySection = new Map(
+    [...groupFramesBySection(frames)].map(([key, group]) => [
+      key,
+      group.map((frame) => ({ id: frame.id, parts: frame.label ? labelParts(frame.label) : [] })),
+    ])
+  );
+
+  return new Map(
+    plots.map((plot): [string, PlotCandidates] => {
+      const located = locateSection(sectionsByArea, plot);
+      if (!located) return [plot.id, { sectionKey: null, frameIds: [] }];
+      const { section, label } = located;
+      if (label === null) return [plot.id, { sectionKey: section.key, frameIds: [] }];
+      const readings = [labelParts(label), innerParts(plot.areaName, label)];
+      const frameIds = (framesBySection.get(section.key) ?? [])
+        .flatMap(({ id, parts }) => {
+          const found = readings
+            .map((reading) => closeness(parts, reading))
+            .filter((value) => value !== null);
+          return found.length > 0 ? [{ id, rank: Math.min(...found) }] : [];
+        })
+        .sort((a, b) => a.rank - b.rank)
+        .slice(0, MAX_CANDIDATES)
+        .map(({ id }) => id);
+      return [plot.id, { sectionKey: section.key, frameIds }];
+    })
+  );
 }

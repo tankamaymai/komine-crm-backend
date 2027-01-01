@@ -130,4 +130,14 @@ describe('locateContractPlot', () => {
       })
     );
   });
+
+  it('枠の区に台帳の区が含まれない時は、台帳の区名で案内する', async () => {
+    const { locate } = setup(contract({}, '別の区'), [frame('f1')]);
+    expect(await locate()).toMatchObject({
+      state: 'placed',
+      sectionTitle: '別の区',
+      sectionKey: '1-A',
+      frameIds: ['f1'],
+    });
+  });
 });

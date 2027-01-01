@@ -1,13 +1,15 @@
 /**
- * 霊園の地図の窓口（読むだけ）
+ * 霊園の地図の窓口
  */
-import { Request, Response } from 'express';
+import { NextFunction, Request, Response } from 'express';
 
 import prisma from '../../db/prisma';
 import { getRequestLogger } from '../../utils/logger';
+import * as cemeteryMapEditService from '../services/cemeteryMapEditService';
 import { locateContractPlot } from '../services/cemeteryMapLocateService';
 import * as cemeteryMapSearchService from '../services/cemeteryMapSearchService';
 import * as cemeteryMapService from '../services/cemeteryMapService';
+import { listUnplacedPlots } from '../services/cemeteryMapUnplacedService';
 
 function sendReadError(res: Response, error: unknown, message: string): void {
   getRequestLogger().error({ err: error }, message);
@@ -96,5 +98,111 @@ export async function locateCemeteryMap(req: Request, res: Response): Promise<vo
     res.status(200).json({ success: true, data: location });
   } catch (error) {
     sendReadError(res, error, 'お墓の場所の取得に失敗しました');
+  }
+}
+
+/**
+ * GET /plots/inventory/cemetery-map/unplaced
+ * 場所が決まっていない区画と、番号が変わって確かめ直したい区画
+ */
+export async function getUnplacedCemeteryPlots(_req: Request, res: Response): Promise<void> {
+  try {
+    const groups = await listUnplacedPlots(prisma);
+    res.status(200).json({ success: true, data: { groups } });
+  } catch (error) {
+    sendReadError(res, error, '場所が決まっていない区画の取得に失敗しました');
+  }
+}
+
+const frameIdOf = (req: Request): string => (req.params as { frameId: string }).frameId;
+const staffIdOf = (req: Request): number => {
+  if (!req.user) throw new Error('ログインしている職員が分かりません');
+  return req.user.id;
+};
+
+/**
+ * PUT /plots/inventory/cemetery-map/frames/:frameId/plots
+ * 枠につなぐ区画を決める
+ */
+export async function putCemeteryMapFramePlots(
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
+  try {
+    const input = req.body as cemeteryMapEditService.SetFramePlotsInput;
+    const data = await cemeteryMapEditService.setFramePlots(
+      prisma,
+      frameIdOf(req),
+      input,
+      staffIdOf(req)
+    );
+    res.status(200).json({ success: true, data });
+  } catch (error) {
+    next(error);
+  }
+}
+
+/**
+ * POST /plots/inventory/cemetery-map/frames
+ * 地図に無いお墓の枠を足す
+ */
+export async function postCemeteryMapFrame(
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
+  try {
+    const input = req.body as cemeteryMapEditService.AddFrameInput;
+    const data = await cemeteryMapEditService.addFrame(prisma, input, staffIdOf(req));
+    res.status(201).json({ success: true, data });
+  } catch (error) {
+    next(error);
+  }
+}
+
+/**
+ * POST /plots/inventory/cemetery-map/frames/:frameId/split
+ * 1つのお墓の枠を分ける
+ */
+export async function postCemeteryMapFrameSplit(
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
+  try {
+    const input = req.body as cemeteryMapEditService.SplitFrameInput;
+    const data = await cemeteryMapEditService.splitFrame(
+      prisma,
+      frameIdOf(req),
+      input,
+      staffIdOf(req)
+    );
+    res.status(201).json({ success: true, data });
+  } catch (error) {
+    next(error);
+  }
+}
+
+/**
+ * DELETE /plots/inventory/cemetery-map/frames/:frameId?updatedAt=
+ * 足した枠・分けた枠を、する前の状態に戻す
+ */
+export async function deleteCemeteryMapFrame(
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
+  try {
+    const { updatedAt } = req.query as { updatedAt: string };
+    const data = await cemeteryMapEditService.undoFrame(
+      prisma,
+      frameIdOf(req),
+      updatedAt,
+      staffIdOf(req)
+    );
+    res.status(200).json({ success: true, data });
+  } catch (error) {
+    next(error);
   }
 }

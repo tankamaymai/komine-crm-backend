@@ -43,7 +43,23 @@ export async function lockCemeteryMap(tx: Prisma.TransactionClient): Promise<voi
   await tx.$executeRaw`SELECT pg_advisory_xact_lock(${LOCK_KEY}::bigint)`;
 }
 
-const pairKey = (link: FramePlotLink): string => `${link.frameId}\n${link.plotId}`;
+interface NamedPlot {
+  area_name: string;
+  display_number: string | null;
+  plot_number: string;
+}
+
+/** 職員が場所を決めた時に控えておく、区画の呼び名 */
+export const linkedAs = (plot: NamedPlot): string =>
+  `${plot.area_name} ${plot.display_number ?? plot.plot_number}`;
+
+/** 職員が場所を決めたあとで、区画の番号か区が変わったか。控えが無い物は調べない */
+export const needsCheck = (
+  link: { source: string; linked_as: string | null },
+  plot: NamedPlot
+): boolean => link.source === 'staff' && !!link.linked_as && link.linked_as !== linkedAs(plot);
+
+export const pairKey = (link: FramePlotLink): string => `${link.frameId}\n${link.plotId}`;
 
 /** 先に lockCemeteryMap を済ませてから呼ぶ */
 export async function relinkInTransaction(
@@ -65,7 +81,9 @@ export async function relinkInTransaction(
     select: { frame_id: true, physical_plot_id: true, source: true },
   });
 
-  const byStaff = saved.filter((row) => row.source === 'staff');
+  // 使わない印の枠には、元に戻す時のために職員の結びつきが残っている
+  const activeFrames = new Set(frames.map((frame) => frame.id));
+  const byStaff = saved.filter((row) => row.source === 'staff' && activeFrames.has(row.frame_id));
   const staffFrames = new Set(byStaff.map((row) => row.frame_id));
   const staffPlots = new Set(byStaff.map((row) => row.physical_plot_id));
 

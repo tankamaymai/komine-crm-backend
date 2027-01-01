@@ -31,6 +31,9 @@ const frame = (id: string, extra = {}) => ({
   label: id,
   corners,
   unsellable: false,
+  source_key: id,
+  parent_id: null,
+  updated_at: new Date('2026-12-30T00:00:00Z'),
   deleted_at: null,
   ...extra,
 });
@@ -157,6 +160,40 @@ describe('getCemeteryMapFrame', () => {
         },
       ],
     });
+  });
+
+  it('直す画面のために、更新日時・元に戻せるか・区画ごとのつながり方を返す', async () => {
+    const updated_at = new Date('2027-01-01T00:00:00Z');
+    const original = frame('original', { source_key: 's', parent_id: null, updated_at });
+    const added = frame('added', { source_key: null, parent_id: null, updated_at });
+    const split = frame('split', { source_key: null, parent_id: 'original', updated_at });
+    const staff = (row: { id: string }, id: string, linked_as: string | null) => ({
+      ...link(row, plot(id)),
+      source: 'staff',
+      linked_as,
+    });
+    const { prisma: edited } = createFakeCemeteryDb({
+      cemeteryMap: [MAP],
+      cemeteryMapFrame: [original, added, split],
+      cemeteryMapFramePlot: [
+        link(original, plot('p1')),
+        staff(original, 'p2', 'A p2'),
+        staff(original, 'p3', 'A 3'),
+        staff(original, 'p4', null),
+      ],
+    });
+    await expect(getCemeteryMapFrame(edited, 'original')).resolves.toMatchObject({
+      updatedAt: '2027-01-01T00:00:00.000Z',
+      undo: null,
+      plots: [
+        { linkSource: 'auto', needsCheck: false },
+        { linkSource: 'staff', needsCheck: false },
+        { linkSource: 'staff', needsCheck: true },
+        { linkSource: 'staff', needsCheck: false },
+      ],
+    });
+    await expect(getCemeteryMapFrame(edited, 'added')).resolves.toMatchObject({ undo: 'added' });
+    await expect(getCemeteryMapFrame(edited, 'split')).resolves.toMatchObject({ undo: 'split' });
   });
 
   it.each(['gone', 'nothing'])('使っていない枠・無い枠は null（%s）', async (id) => {

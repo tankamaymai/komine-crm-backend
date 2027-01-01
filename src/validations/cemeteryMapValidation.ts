@@ -104,6 +104,43 @@ export const cemeteryMapSearchQuerySchema = z.object({
   page: z.coerce.number().int().min(1).default(1),
 });
 
+/** 職員が書いた番号。空なら「番号なし」 */
+const editedLabel = z
+  .string()
+  .trim()
+  .max(200, '番号は200文字までです')
+  .nullable()
+  .transform((value) => value || null);
+const editedCorners = z.array(point).length(4, 'お墓の枠の角は4つにしてください');
+const plotIdList = z.array(z.uuid('区画の指定が正しくありません'));
+const plotIds = plotIdList.max(20, '一つの枠につなげる区画は20件までです');
+const updatedAt = z.iso.datetime('枠の更新日時が正しくありません');
+
+export const cemeteryMapFramePlotsBodySchema = z.object({
+  updatedAt,
+  /** 施設の枠には多くの区画が入る。お墓の枠の上限は、枠の種類が分かる所で確かめる */
+  physicalPlotIds: plotIdList.max(2000, '一つの枠につなげる区画が多すぎます'),
+  keepOthers: z.boolean().optional(),
+});
+
+export const cemeteryMapAddFrameBodySchema = z.object({
+  sectionKey: z.string().min(1).max(50),
+  label: editedLabel,
+  corners: editedCorners,
+  physicalPlotIds: plotIds,
+  keepOthers: z.boolean().optional(),
+});
+
+export const cemeteryMapSplitFrameBodySchema = z.object({
+  updatedAt,
+  parts: z
+    .array(z.object({ label: editedLabel, corners: editedCorners, physicalPlotIds: plotIds }))
+    .min(2, '2つから4つに分けてください')
+    .max(4, '2つから4つに分けてください'),
+});
+
+export const cemeteryMapUndoQuerySchema = z.object({ updatedAt });
+
 export const cemeteryMapLocateQuerySchema = z.object({
   contractPlotId: z.uuid('契約の指定が正しくありません'),
 });

@@ -7,6 +7,7 @@ import type { PrismaClient } from '@prisma/client';
 
 import { todayJstAsUtcDate } from '../../utils/dateUtils';
 import type { CemeteryMapBase } from './cemeteryMapLinkService';
+import { isAreaOf } from './cemeteryMapMatching';
 import { loadSectionPeriodMap, resolvePeriod } from './inventoryService';
 import { PlotMapOverlayItem, overlayStatusOf } from './plotMapService';
 
@@ -79,6 +80,8 @@ export async function locateContractPlot(
     : sameArea.length === 1
       ? sameArea[0]
       : undefined;
+  // 職員がほかの区の枠につないだ時、案内の紙に違う区の名前を出さない
+  const named = section && isAreaOf(section, plot.area_name) ? section : undefined;
   const facility = frames.find((frame) => frame.kind === 'facility');
 
   return {
@@ -87,8 +90,8 @@ export async function locateContractPlot(
     state: isTerminated ? 'terminated' : frames.length > 0 ? 'placed' : 'unplaced',
     status: overlayStatusOf([contract]),
     contractorName: contract.saleContractRoles[0]?.customer.name ?? null,
-    period: section?.period ?? resolvePeriod(plot.area_name, periods),
-    sectionTitle: section?.title ?? plot.area_name,
+    period: named?.period ?? resolvePeriod(plot.area_name, periods),
+    sectionTitle: named?.title ?? plot.area_name,
     plotNumber: plot.plot_number,
     displayNumber: plot.display_number,
     frameIds: frames.map((frame) => frame.id),

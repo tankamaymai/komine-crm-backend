@@ -28,6 +28,11 @@ import {
   getCemeteryMapFrame,
   searchCemeteryMap,
   locateCemeteryMap,
+  getUnplacedCemeteryPlots,
+  putCemeteryMapFramePlots,
+  postCemeteryMapFrame,
+  postCemeteryMapFrameSplit,
+  deleteCemeteryMapFrame,
   getInventoryMonthlyReport,
   getInventoryVacantLedger,
   getInventorySalesLedger,
@@ -62,9 +67,13 @@ import {
 } from '../validations/inventoryValidation';
 import { plotMapQuerySchema, plotMapPositionsBodySchema } from '../validations/plotMapValidation';
 import {
+  cemeteryMapAddFrameBodySchema,
   cemeteryMapFrameParamsSchema,
+  cemeteryMapFramePlotsBodySchema,
   cemeteryMapLocateQuerySchema,
   cemeteryMapSearchQuerySchema,
+  cemeteryMapSplitFrameBodySchema,
+  cemeteryMapUndoQuerySchema,
 } from '../validations/cemeteryMapValidation';
 
 const router = Router();
@@ -204,6 +213,42 @@ router.get(
   requirePermission(['viewer', 'operator', 'manager', 'admin']),
   validate({ query: cemeteryMapLocateQuerySchema }),
   withLogging('Plots', 'locateCemeteryMap', locateCemeteryMap)
+);
+router.get(
+  '/inventory/cemetery-map/unplaced',
+  authenticate,
+  requirePermission(['viewer', 'operator', 'manager', 'admin']),
+  withLogging('Plots', 'getUnplacedCemeteryPlots', getUnplacedCemeteryPlots)
+);
+
+// 霊園の地図を直す（場所を決める / 枠を足す / 分ける / 元に戻す）
+router.put(
+  '/inventory/cemetery-map/frames/:frameId/plots',
+  authenticate,
+  requirePermission(['operator', 'manager', 'admin']),
+  validate({ params: cemeteryMapFrameParamsSchema, body: cemeteryMapFramePlotsBodySchema }),
+  withLogging('Plots', 'putCemeteryMapFramePlots', putCemeteryMapFramePlots)
+);
+router.post(
+  '/inventory/cemetery-map/frames',
+  authenticate,
+  requirePermission(['operator', 'manager', 'admin']),
+  validate({ body: cemeteryMapAddFrameBodySchema }),
+  withLogging('Plots', 'postCemeteryMapFrame', postCemeteryMapFrame)
+);
+router.post(
+  '/inventory/cemetery-map/frames/:frameId/split',
+  authenticate,
+  requirePermission(['operator', 'manager', 'admin']),
+  validate({ params: cemeteryMapFrameParamsSchema, body: cemeteryMapSplitFrameBodySchema }),
+  withLogging('Plots', 'postCemeteryMapFrameSplit', postCemeteryMapFrameSplit)
+);
+router.delete(
+  '/inventory/cemetery-map/frames/:frameId',
+  authenticate,
+  requirePermission(['operator', 'manager', 'admin']),
+  validate({ params: cemeteryMapFrameParamsSchema, query: cemeteryMapUndoQuerySchema }),
+  withLogging('Plots', 'deleteCemeteryMapFrame', deleteCemeteryMapFrame)
 );
 
 // 空き区画一覧取得（議事録 2026-07-21 §6: 区画指定を手入力不可の選択式にする）

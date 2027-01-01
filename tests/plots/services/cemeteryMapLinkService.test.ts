@@ -39,6 +39,17 @@ const links = (db: { cemeteryMapFramePlot: Array<Record<string, unknown>> }) =>
     .sort();
 
 describe('relinkCemeteryMap', () => {
+  it('使わない印の枠に残った職員の結びつきは、場所が決まったとは数えない', async () => {
+    const { prisma, db } = createFakeCemeteryDb({
+      cemeteryMap: [MAP],
+      cemeteryMapFrame: [frame('old', '1', { deleted_at: new Date() }), frame('f1', '1')],
+      physicalPlot: [plot('p1', '1')],
+      cemeteryMapFramePlot: [link('old', 'p1', 'staff')],
+    });
+    await relinkCemeteryMap(prisma);
+    expect(links(db)).toEqual(['f1=p1:auto', 'old=p1:staff']);
+  });
+
   it('地図がまだない時は何もしない', async () => {
     const { prisma, writes } = createFakeCemeteryDb({ physicalPlot: [plot('p1', '1')] });
     await expect(relinkCemeteryMap(prisma)).resolves.toBeNull();
