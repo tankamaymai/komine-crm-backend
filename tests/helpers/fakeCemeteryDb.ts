@@ -47,10 +47,28 @@ export function createFakeCemeteryDb(initial: Partial<FakeTables> = {}) {
   let nextId = 1;
   const writes: string[] = [];
 
+  /** 結びつきから、つながる先の枠と区画をたどれるようにする（行に埋め込んであればそれを使う） */
+  const related = (name: keyof FakeTables, row: Row): Row =>
+    name === 'cemeteryMapFramePlot'
+      ? {
+          frame: db.cemeteryMapFrame.find((item) => item['id'] === row['frame_id']) ?? null,
+          physicalPlot:
+            db.physicalPlot.find((item) => item['id'] === row['physical_plot_id']) ?? null,
+          ...row,
+        }
+      : row;
+  const find = (name: keyof FakeTables, { where, select }: Row = {}): Row[] => {
+    const follows = Boolean(select?.frame || select?.physicalPlot);
+    return clone(
+      db[name]
+        .filter((row) => matches(related(name, row), where))
+        .map((row) => (follows ? related(name, row) : row))
+    );
+  };
+
   const table = (name: keyof FakeTables, defaults: Row) => ({
-    findFirst: async ({ where }: Row = {}) =>
-      clone(db[name].find((row) => matches(row, where)) ?? null),
-    findMany: async ({ where }: Row = {}) => clone(db[name].filter((row) => matches(row, where))),
+    findFirst: async (args: Row = {}) => find(name, args)[0] ?? null,
+    findMany: async (args: Row = {}) => find(name, args),
     create: async ({ data }: Row) => {
       const row = { id: `${name}-${nextId++}`, ...clone(defaults), ...clone(data) };
       db[name].push(row);
@@ -72,14 +90,14 @@ export function createFakeCemeteryDb(initial: Partial<FakeTables> = {}) {
       return clone(row);
     },
     updateMany: async ({ where, data }: Row) => {
-      const rows = db[name].filter((row) => matches(row, where));
+      const rows = db[name].filter((row) => matches(related(name, row), where));
       rows.forEach((row) => Object.assign(row, clone(data)));
       writes.push(`${name}.updateMany`);
       return { count: rows.length };
     },
     deleteMany: async ({ where }: Row) => {
       const before = db[name].length;
-      db[name] = db[name].filter((row) => !matches(row, where));
+      db[name] = db[name].filter((row) => !matches(related(name, row), where));
       writes.push(`${name}.deleteMany`);
       return { count: before - db[name].length };
     },
@@ -94,6 +112,7 @@ export function createFakeCemeteryDb(initial: Partial<FakeTables> = {}) {
       unsellable: false,
       parent_id: null,
       edited_by: null,
+      updated_at: new Date(),
       deleted_at: null,
     }),
     cemeteryMapFramePlot: table('cemeteryMapFramePlot', { created_by: null }),

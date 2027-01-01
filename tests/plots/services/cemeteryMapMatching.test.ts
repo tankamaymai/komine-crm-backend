@@ -2,6 +2,8 @@
  * 霊園の地図: 枠と台帳の区画を結びつける決まり（番号はすべて架空）
  */
 import {
+  findCandidates,
+  isAreaOf,
   labelParts,
   matchPlotsToFrames,
   type MapSection,
@@ -174,5 +176,56 @@ describe('matchPlotsToFrames', () => {
       [plot('p1', '1'), plot('p2', '2'), plot('p3', '3', { staffLinked: true })]
     );
     expect(result.unplacedPlotIds).toEqual(['p2']);
+  });
+});
+
+describe('findCandidates', () => {
+  const candidates = (frames: MatchFrame[], target: MatchPlot) =>
+    findCandidates(SECTIONS, frames, [target]).get(target.id);
+
+  it.each([
+    ['分けた番号は、元の番号の枠', '25/2'],
+    ['頭に区の名前が付いた、分けた番号', 'A-25/2'],
+    ['いくつかの番号のうちの一つ', '25・90'],
+  ])('%s（%s）を候補に出す', (_, number) => {
+    expect(candidates([frame('f25', '25'), frame('f26', '26')], plot('p', number))).toEqual({
+      sectionKey: '1-A',
+      frameIds: ['f25'],
+    });
+  });
+
+  it('同じ番号の枠が二つある時は、両方を候補に出す', () => {
+    expect(candidates([frame('f1', '7'), frame('f2', '7')], plot('p', '7'))?.frameIds).toEqual([
+      'f1',
+      'f2',
+    ]);
+  });
+
+  it('同じ番号の枠を、一部だけ同じ枠より先に出す', () => {
+    expect(candidates([frame('f1', '7/2'), frame('f2', '7')], plot('p', '7'))?.frameIds).toEqual([
+      'f2',
+      'f1',
+    ]);
+  });
+
+  it('ほかの区の同じ番号は候補にしない', () => {
+    expect(candidates([frame('f1', '7', { sectionKey: '2-1' })], plot('p', '7'))?.frameIds).toEqual(
+      []
+    );
+  });
+
+  it('区が一つに決まらない時は、候補を出さない', () => {
+    expect(candidates([frame('f1', '7')], plot('p', '7', { areaName: '地図にない区' }))).toEqual({
+      sectionKey: null,
+      frameIds: [],
+    });
+  });
+});
+
+describe('isAreaOf', () => {
+  it('台帳の区名の書き方の違いを吸収する', () => {
+    const section = { key: '1-A', areas: ['A'] };
+    expect(isAreaOf(section, 'Ａ区')).toBe(true);
+    expect(isAreaOf(section, 'B')).toBe(false);
   });
 });

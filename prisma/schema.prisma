@@ -641,6 +641,7 @@ model CemeteryMapFramePlot {
   frame_id         String
   physical_plot_id String
   source           String   @db.VarChar(10) // auto | staff
+  linked_as        String?  @db.VarChar(200) // 職員が決めた時の区名と番号
   created_by       Int?
   created_at       DateTime @default(now())
 

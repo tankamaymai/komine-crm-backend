@@ -34,6 +34,11 @@ export {
   getCemeteryMapFrame,
   searchCemeteryMap,
   locateCemeteryMap,
+  getUnplacedCemeteryPlots,
+  putCemeteryMapFramePlots,
+  postCemeteryMapFrame,
+  postCemeteryMapFrameSplit,
+  deleteCemeteryMapFrame,
 } from './cemeteryMap';
 export { getInventoryMonthlyReport } from './getInventoryMonthlyReport';
 export { getInventoryVacantLedger, getInventorySalesLedger } from './getInventoryLedger';

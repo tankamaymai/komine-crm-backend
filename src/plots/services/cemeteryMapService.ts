@@ -5,7 +5,7 @@
  */
 import type { PrismaClient } from '@prisma/client';
 
-import type { CemeteryMapBase } from './cemeteryMapLinkService';
+import { CemeteryMapBase, needsCheck } from './cemeteryMapLinkService';
 import { FrameStatus, frameStatus, PlotStatus } from './cemeteryMapStatus';
 import {
   OVERLAY_PLOT_INCLUDE,
@@ -33,6 +33,13 @@ export interface CemeteryMapData {
   frames: CemeteryMapFrameShape[];
 }
 
+export interface CemeteryMapFramePlotItem extends PlotMapOverlayItem {
+  /** auto: 番号が合うので自動で結んだ / staff: 職員が決めた */
+  linkSource: 'auto' | 'staff';
+  /** 職員が決めたあとで、区画の番号か区が変わっている */
+  needsCheck: boolean;
+}
+
 export interface CemeteryMapFrameDetail {
   id: string;
   kind: string;
@@ -41,7 +48,11 @@ export interface CemeteryMapFrameDetail {
   period: string;
   label: string | null;
   status: FrameStatus;
-  plots: PlotMapOverlayItem[];
+  /** 直す時に一緒に送る。ほかの人が先に直したことに気づくため */
+  updatedAt: string;
+  /** 元に戻せる操作。もとから地図にある枠は null */
+  undo: 'added' | 'split' | null;
+  plots: CemeteryMapFramePlotItem[];
 }
 
 /** 地図がまだ取り込まれていなければ null */
@@ -130,14 +141,24 @@ export async function getCemeteryMapFrame(
     prisma.cemeteryMap.findFirst({ where: { id: frame.map_id }, select: { base: true } }),
     prisma.cemeteryMapFramePlot.findMany({
       where: { frame_id: frameId, physicalPlot: { deleted_at: null } },
-      select: { physicalPlot: { include: OVERLAY_PLOT_INCLUDE } },
+      select: {
+        source: true,
+        linked_as: true,
+        physicalPlot: { include: OVERLAY_PLOT_INCLUDE },
+      },
     }),
   ]);
 
   const base = map?.base as unknown as CemeteryMapBase | undefined;
   const section = base?.sections.find((item) => item.key === frame.section_key);
   const plots = links
-    .map((link) => toOverlayItem(link.physicalPlot))
+    .map(
+      (link): CemeteryMapFramePlotItem => ({
+        ...toOverlayItem(link.physicalPlot),
+        linkSource: link.source === 'staff' ? 'staff' : 'auto',
+        needsCheck: needsCheck(link, link.physicalPlot),
+      })
+    )
     .sort((a, b) => byNumber.compare(numberOf(a), numberOf(b)));
 
   return {
@@ -151,6 +172,8 @@ export async function getCemeteryMapFrame(
       plots.map((plot) => plot.overlayStatus),
       frame.unsellable
     ),
+    updatedAt: frame.updated_at.toISOString(),
+    undo: frame.parent_id ? 'split' : frame.source_key === null ? 'added' : null,
     plots,
   };
 }
